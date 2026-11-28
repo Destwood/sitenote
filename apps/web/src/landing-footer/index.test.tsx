@@ -25,6 +25,15 @@ describe("LandingFooter", () => {
     expect(within(nav).getByRole("link", { name: "Questions" }).getAttribute("href")).toBe("/#faq");
   });
 
+  it("links the privacy policy and terms from the footer navigation", () => {
+    render(<LandingFooter signedIn={false} />);
+    const nav = screen.getByRole("navigation", { name: "Footer" });
+    expect(within(nav).getByRole("link", { name: "Privacy" }).getAttribute("href")).toBe(
+      "/privacy",
+    );
+    expect(within(nav).getByRole("link", { name: "Terms" }).getAttribute("href")).toBe("/terms");
+  });
+
   it("links a signed-in member to the dashboard instead of sign-in", () => {
     render(<LandingFooter signedIn />);
     const nav = screen.getByRole("navigation", { name: "Footer" });

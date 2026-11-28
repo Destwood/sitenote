@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 import { isSignedIn } from "../is-signed-in";
-import { githubUrlFrom } from "../landing-config";
+import { GITHUB_URL } from "../landing-config";
 import { LandingFaq } from "../landing-faq";
 import { LandingFeatures } from "../landing-features";
 import { LandingFooter } from "../landing-footer";
@@ -25,10 +25,7 @@ export default async function HomePage() {
   const signedIn = await isSignedIn();
   return (
     <>
-      <LandingHeader
-        githubUrl={githubUrlFrom(process.env.NEXT_PUBLIC_GITHUB_URL)}
-        signedIn={signedIn}
-      />
+      <LandingHeader githubUrl={GITHUB_URL} signedIn={signedIn} />
       <main id="main">
         <LandingHero />
         <LandingFeatures />
