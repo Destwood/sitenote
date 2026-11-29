@@ -292,6 +292,93 @@ describe("createStepRecorder", () => {
     expect(sent()).toEqual([expect.objectContaining({ kind: "click", label: "agree" })]);
   });
 
+  it("records a labelled combobox click with its selector", () => {
+    mount('<label for="x">Sport</label><input role="combobox" aria-autocomplete="list" id="x">');
+    makeRecorder().start(START);
+
+    click(el("#x"));
+
+    expect(sent()).toEqual([
+      { t: 0, kind: "click", selector: expect.any(String) as string, label: "Sport" },
+    ]);
+    expect(document.querySelector(sent()[0]?.selector ?? "")).toBe(el("#x"));
+  });
+
+  it.each([
+    '<input aria-haspopup="listbox">',
+    '<input aria-haspopup="true">',
+    '<input aria-haspopup="">',
+    '<input aria-autocomplete="list">',
+    '<input aria-autocomplete="both">',
+    '<textarea role="combobox"></textarea>',
+    '<textarea aria-haspopup="listbox"></textarea>',
+    '<textarea aria-autocomplete="both"></textarea>',
+    '<div role="combobox"></div>',
+  ])("records every click on a dropdown trigger: %s", (html) => {
+    mount(html);
+    makeRecorder().start(START);
+    const target = el("input,textarea,[role=combobox]");
+
+    click(target);
+    click(target);
+
+    expect(sent().map((step) => step.kind)).toEqual(["click", "click"]);
+  });
+
+  it.each([
+    '<input type="text">',
+    '<input type="email">',
+    '<input type="number">',
+    '<input aria-haspopup="false">',
+    '<input aria-autocomplete="inline">',
+    "<select><option>One</option></select>",
+    '<select aria-haspopup="listbox"><option>One</option></select>',
+    "<textarea></textarea>",
+    '<input type="password" role="combobox">',
+    '<input autocomplete="cc-number" role="combobox">',
+  ])("ignores clicks on ordinary or sensitive fields: %s", (html) => {
+    mount(html);
+    makeRecorder().start(START);
+
+    click(el("input,select,textarea"));
+
+    expect(sent()).toEqual([]);
+  });
+
+  it("still records a combobox change after its opening click", () => {
+    mount('<label for="x">Sport</label><input role="combobox" id="x">');
+    makeRecorder().start(START);
+
+    click(el("#x"));
+    change(el("#x"));
+
+    expect(sent()).toEqual([
+      { t: 0, kind: "click", selector: expect.any(String) as string, label: "Sport" },
+      { t: 0, kind: "input", selector: expect.any(String) as string, label: "Sport" },
+    ]);
+  });
+
+  it("records opening a combobox before clicking its popup option", () => {
+    mount('<label for="x">Sport</label><input role="combobox" id="x">');
+    makeRecorder().start(START);
+
+    click(el("#x"));
+    const listbox = document.createElement("ul");
+    listbox.setAttribute("role", "listbox");
+    listbox.innerHTML = '<li role="option" id="x-option-0">Swimming</li>';
+    document.body.append(listbox);
+    click(el("#x-option-0"));
+
+    expect(sent()).toMatchObject([
+      { kind: "click", label: "Sport" },
+      { kind: "click", label: "Swimming" },
+    ]);
+    expect(sent().map((step) => document.querySelector(step.selector))).toEqual([
+      el("#x"),
+      el("#x-option-0"),
+    ]);
+  });
+
   it("records an input step on change without ever reading the typed value", () => {
     mount(
       '<label for="email">Email</label><input id="email" type="email" value="ann@example.test">',

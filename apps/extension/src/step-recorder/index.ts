@@ -205,7 +205,12 @@ export function createStepRecorder(deps: StepRecorderDeps): StepRecorder {
     }
     const element = target.closest(INTERACTIVE_SELECTOR) ?? target;
     if (
-      isEditableField(element) ||
+      isSensitive(element) ||
+      (isEditableField(element) &&
+        (element instanceof HTMLSelectElement ||
+          !element.matches(
+            '[role="combobox"],[aria-haspopup]:not([aria-haspopup="false"]),[aria-autocomplete="list"],[aria-autocomplete="both"]',
+          ))) ||
       (element instanceof HTMLLabelElement && element.control !== null)
     ) {
       return;
