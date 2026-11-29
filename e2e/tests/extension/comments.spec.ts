@@ -19,7 +19,7 @@ import {
   submitNewThread,
   threadsOnPage,
 } from "../../support/comments";
-import { enableSite, openPopup, openSiteMenu, pointPopupAt, signIn } from "../../support/extension";
+import { enableSite, openPopup, openSettings, pointPopupAt, signIn } from "../../support/extension";
 import { signInSeededUser } from "../../support/seeded-user";
 
 test.describe.configure({ mode: "default" });
@@ -215,7 +215,7 @@ test("the Comment button sits above the selected text when the popup setting say
   extensionId,
 }) => {
   const { page, popup } = await openReviewPage(context, extensionId, OWNER, "/p/text-comment");
-  await openSiteMenu(popup);
+  await openSettings(popup);
   await popup.getByRole("checkbox", { name: "Button above" }).check();
   await expect(popup.getByRole("checkbox", { name: "Button above" })).toBeChecked();
   await page.reload();

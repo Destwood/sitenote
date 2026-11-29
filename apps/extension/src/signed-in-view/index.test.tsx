@@ -4,12 +4,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { WorkspaceInfo } from "@sitenote/widget";
 import { type AuthState } from "../messages";
-import type { WorkspaceControl } from "../site-panel";
+import { success } from "@sitenote/widget";
+import type { SiteControl, WorkspaceControl } from "../site-panel";
 import { SignedInView } from ".";
 
 const mocks = vi.hoisted(() => ({
   sitePanelMounted: vi.fn(),
   workspaceControl: null as WorkspaceControl | null,
+  siteControl: null as SiteControl | null,
 }));
 
 vi.mock("../site-panel", async () => {
@@ -17,23 +19,25 @@ vi.mock("../site-panel", async () => {
   return {
     SitePanel: ({
       webUrl,
-      onManageSites,
+      onSiteControl,
       onWorkspaceControl,
     }: {
       webUrl: string;
-      onManageSites: () => void;
+      onSiteControl: (control: SiteControl | null) => void;
       onWorkspaceControl: (control: WorkspaceControl | null) => void;
     }) => {
       useEffect(() => {
         mocks.sitePanelMounted();
         onWorkspaceControl(mocks.workspaceControl);
-      }, [onWorkspaceControl]);
+        onSiteControl(mocks.siteControl);
+        return () => {
+          onSiteControl(null);
+          onWorkspaceControl(null);
+        };
+      }, [onWorkspaceControl, onSiteControl]);
       return (
         <>
           <div data-testid="site-panel">{webUrl}</div>
-          <button type="button" onClick={onManageSites}>
-            Manage sites
-          </button>
         </>
       );
     },
@@ -67,12 +71,19 @@ vi.mock("../allowed-sites-panel", () => ({
   ),
 }));
 
-vi.mock("../account-panel", () => ({
-  initialOf: (name: string) => name.charAt(0),
-  AccountPanel: ({ user }: { user: { displayName: string } }) => (
-    <div data-testid="account-panel">{user.displayName}</div>
-  ),
-}));
+vi.mock("../message-client", () => ({ sendMessage: () => Promise.resolve(success("below")) }));
+
+vi.mock("../account-panel", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../account-panel")>();
+  return {
+    ...original,
+    AccountPanel: (props: Parameters<typeof original.AccountPanel>[0]) => (
+      <div data-testid="account-panel">
+        <original.AccountPanel {...props} />
+      </div>
+    ),
+  };
+});
 
 const WEB_URL = "https://web.test";
 const USER = { id: "u", email: "max@sitenote.test", displayName: "Max Member", isAnonymous: false };
@@ -122,6 +133,7 @@ function publishControl(overrides: Partial<WorkspaceControl> = {}) {
 beforeEach(() => {
   mocks.sitePanelMounted.mockReset();
   mocks.workspaceControl = null;
+  mocks.siteControl = null;
 });
 
 describe("SignedInView header", () => {
@@ -192,7 +204,7 @@ describe("SignedInView header", () => {
 
     await user.click(account());
 
-    expect(screen.getByTestId("account-panel").textContent).toBe("Max Member");
+    expect(screen.getByTestId("account-panel").textContent).toContain("Max Member");
     expect(account().getAttribute("aria-expanded")).toBe("true");
     expect(notificationsTray().hidden).toBe(true);
     expect(bell().getAttribute("aria-expanded")).toBe("false");
@@ -285,11 +297,12 @@ describe("SignedInView main screen", () => {
     expect(screen.getByRole("link", { name: "Open dashboard" })).toBeTruthy();
   });
 
-  it("opens the allowed sites screen from the site panel and hides the site panel", async () => {
+  it("opens the allowed sites screen from the account tray and hides the site panel", async () => {
     const user = userEvent.setup();
     renderView();
 
-    await user.click(screen.getByRole("button", { name: "Manage sites" }));
+    await user.click(account());
+    await user.click(screen.getByRole("button", { name: "Allowed sites" }));
 
     expect(screen.getByRole("heading", { name: "Allowed sites" })).toBeTruthy();
     expect(screen.getByTestId("allowed-sites-list")).toBeTruthy();
@@ -301,7 +314,8 @@ describe("SignedInView main screen", () => {
     const user = userEvent.setup();
     renderView();
 
-    await user.click(screen.getByRole("button", { name: "Manage sites" }));
+    await user.click(account());
+    await user.click(screen.getByRole("button", { name: "Allowed sites" }));
 
     expect(account()).toBeTruthy();
     expect(bell()).toBeTruthy();
@@ -312,7 +326,8 @@ describe("SignedInView main screen", () => {
   it("returns to the main screen when Back is pressed", async () => {
     const user = userEvent.setup();
     renderView();
-    await user.click(screen.getByRole("button", { name: "Manage sites" }));
+    await user.click(account());
+    await user.click(screen.getByRole("button", { name: "Allowed sites" }));
 
     await user.click(screen.getByRole("button", { name: "Back" }));
 
@@ -324,11 +339,50 @@ describe("SignedInView main screen", () => {
     const user = userEvent.setup();
     renderView();
     expect(mocks.sitePanelMounted).toHaveBeenCalledTimes(1);
-    await user.click(screen.getByRole("button", { name: "Manage sites" }));
+    await user.click(account());
+    await user.click(screen.getByRole("button", { name: "Allowed sites" }));
 
     await user.click(screen.getByTestId("allowed-sites-list"));
     await user.click(screen.getByRole("button", { name: "Back" }));
 
     expect(mocks.sitePanelMounted).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("SignedInView site settings", () => {
+  it("shows enabled site settings and closes the tray after disabling", async () => {
+    const user = userEvent.setup();
+    const onDisable = vi.fn();
+    mocks.siteControl = {
+      host: "example.test",
+      enabled: true,
+      captureErrors: true,
+      busy: false,
+      onToggleCapture: vi.fn(),
+      onDisable,
+    };
+    renderView();
+    await user.click(account());
+    expect(screen.getByRole("group", { name: "Settings" })).toBeTruthy();
+    expect(screen.getByRole("checkbox", { name: "Capture console errors" })).toHaveProperty(
+      "checked",
+      true,
+    );
+    expect(screen.getByText("On example.test")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Disable on this site" }));
+    expect(onDisable).toHaveBeenCalledOnce();
+    expect(screen.queryByTestId("account-panel")).toBeNull();
+    expect(account().getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("closes account settings on Escape and outside pointer", async () => {
+    const user = userEvent.setup();
+    renderView();
+    await user.click(account());
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("group", { name: "Settings" })).toBeNull();
+    await user.click(account());
+    await user.click(screen.getByTestId("site-panel"));
+    expect(screen.queryByRole("group", { name: "Settings" })).toBeNull();
   });
 });

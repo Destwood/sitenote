@@ -10,6 +10,7 @@ import {
   openPageThread,
   sendMessage,
   toggleCommentMode,
+  toggleCopyElementMode,
 } from ".";
 
 type Listener = (message: unknown, sender: { id?: string | undefined }) => undefined;
@@ -347,5 +348,32 @@ describe("onNotificationsChanged", () => {
     emit({ type: "notifications.changed", unread: 3 }, { id: "own-extension-id" });
 
     expect(listener).not.toHaveBeenCalled();
+  });
+});
+
+describe("toggleCopyElementMode", () => {
+  it("sends the toggle to the tab and returns the new state", async () => {
+    mocks.tabsSendMessage.mockResolvedValue(success({ active: true }));
+
+    expect(await toggleCopyElementMode(7)).toEqual(success({ active: true }));
+    expect(mocks.tabsSendMessage).toHaveBeenCalledWith(7, { type: "copyElement.toggle" });
+  });
+
+  it("passes the content script's own failure through", async () => {
+    mocks.tabsSendMessage.mockResolvedValue(failure("unauthorized"));
+
+    expect(await toggleCopyElementMode(7)).toEqual(failure("unauthorized"));
+  });
+
+  it("says the page is unavailable when there is no content script", async () => {
+    mocks.tabsSendMessage.mockRejectedValue(new Error("Could not establish connection."));
+
+    expect(await toggleCopyElementMode(7)).toEqual(failure("page_unavailable"));
+  });
+
+  it("says the page is unavailable for an answer of the wrong shape", async () => {
+    mocks.tabsSendMessage.mockResolvedValue({ active: true });
+
+    expect(await toggleCopyElementMode(7)).toEqual(failure("page_unavailable"));
   });
 });

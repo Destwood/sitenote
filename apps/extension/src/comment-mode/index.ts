@@ -1,5 +1,6 @@
 import {
   commentModeToggleSchema,
+  copyElementToggleSchema,
   commentOnElementSchema,
   pageOpenSidebarSchema,
   pageOpenThreadSchema,
@@ -42,6 +43,7 @@ export type StepControls = Pick<StepRecorder, "start" | "stop">;
 export interface ToggleListenerDeps {
   extensionId: string;
   toggle: () => MessageResult<CommentModeState>;
+  toggleCopy: () => MessageResult<CommentModeState>;
   commentOnElement: () => MessageResult<CommentOnElementState>;
   listThreads: () => MessageResult<PageThreadSummary[]>;
   openThread: (threadId: string) => MessageResult<PageOpenThreadState>;
@@ -75,6 +77,8 @@ export function createToggleListener(deps: ToggleListenerDeps): ToggleListener {
     const failed = recordingThreadFailedSchema.safeParse(message);
     if (commentModeToggleSchema.safeParse(message).success) {
       sendResponse(deps.toggle());
+    } else if (copyElementToggleSchema.safeParse(message).success) {
+      sendResponse(deps.toggleCopy());
     } else if (commentOnElementSchema.safeParse(message).success) {
       sendResponse(deps.commentOnElement());
     } else if (pageThreadsRequestSchema.safeParse(message).success) {

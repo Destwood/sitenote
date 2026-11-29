@@ -3,6 +3,7 @@ import {
   appendThreadHash,
   createElementAnchor,
   createTextAnchor,
+  formatElementMarkdown,
   isRecordedAction,
   parsePageUrl,
   parseReplayMode,
@@ -30,6 +31,7 @@ import {
   type Resolution,
   resolveAnchor,
 } from "../anchor-target";
+import { snapshotElement } from "../element-snapshot";
 import { createDocumentStyle } from "../document-style";
 import { createPicker, type PickPoint } from "../comment-picker";
 import { createPinTracker, type Measurements, type TrackedTarget } from "../pin-tracker";
@@ -159,6 +161,7 @@ export interface ContentController {
   start: () => Promise<void>;
   stop: () => void;
   toggleCommentMode: () => boolean;
+  toggleCopyMode: () => boolean;
   exitCommentMode: () => void;
   enterCommentMode: (notice: string) => boolean;
   attachRecording: () => boolean;
@@ -287,6 +290,7 @@ export function createContentController(deps: ContentControllerDeps): ContentCon
   let showResolvedChosen = false;
   let toastCounter = 0;
   let creating = false;
+  let copyMode = false;
   let capturing = false;
   let pageLoaded = false;
   let deactivate: (() => void) | null = null;
@@ -308,7 +312,12 @@ export function createContentController(deps: ContentControllerDeps): ContentCon
       store.setState((state) => ({ ...state, hover: hover === null ? null : hover.rect }));
     },
     onPick: (element, point) => {
+      const copying = copyMode;
       setCommentMode(false);
+      if (copying) {
+        void copyPickedElement(element);
+        return;
+      }
       beginOnElement(element, point);
     },
   });
@@ -559,7 +568,36 @@ export function createContentController(deps: ContentControllerDeps): ContentCon
     session.navigate();
   }
 
+  async function copyPickedElement(element: Element): Promise<void> {
+    try {
+      const text = formatElementMarkdown(snapshotElement(element, win));
+      let copied = false;
+      try {
+        await win.navigator.clipboard.writeText(text);
+        copied = true;
+      } catch {
+        const textarea = doc.createElement("textarea");
+        try {
+          textarea.value = text;
+          textarea.style.cssText = "position:fixed;opacity:0;pointer-events:none";
+          doc.body.append(textarea);
+          textarea.select();
+          copied = (doc as { execCommand: (command: string) => boolean }).execCommand("copy");
+        } finally {
+          textarea.remove();
+        }
+      }
+      pushToast({
+        message: copied ? "Copied element for AI" : "Could not copy the element",
+        variant: copied ? "info" : "error",
+      });
+    } catch {
+      pushToast({ message: "Could not copy the element", variant: "error" });
+    }
+  }
+
   function setCommentMode(on: boolean): void {
+    if (!on) copyMode = false;
     if (on) {
       picker.enable();
       cursorStyle.attach();
@@ -862,6 +900,7 @@ export function createContentController(deps: ContentControllerDeps): ContentCon
     if (store.getState().status !== "ready") {
       return false;
     }
+    copyMode = false;
     setCommentMode(true);
     pushToast({ message: notice, variant: "info" });
     return true;
@@ -1148,6 +1187,7 @@ export function createContentController(deps: ContentControllerDeps): ContentCon
   }
 
   function shutdown(): void {
+    copyMode = false;
     deactivate?.();
     picker.disable();
     cursorStyle.detach();
@@ -1371,6 +1411,19 @@ export function createContentController(deps: ContentControllerDeps): ContentCon
       }
     },
     stop: shutdown,
+    toggleCopyMode: () => {
+      if (store.getState().status !== "ready") return false;
+      if (copyMode) {
+        exitCommentMode();
+        return false;
+      }
+      closePanel();
+      exitCommentMode();
+      copyMode = true;
+      setCommentMode(true);
+      pushToast({ message: "Click an element to copy it for AI. Esc to cancel.", variant: "info" });
+      return true;
+    },
     toggleCommentMode: () => {
       if (store.getState().commentMode) {
         exitCommentMode();
@@ -1389,6 +1442,7 @@ export function createContentController(deps: ContentControllerDeps): ContentCon
         return false;
       }
       closePanel();
+      copyMode = false;
       store.setState((state) => ({
         ...state,
         recordingAttached: false,

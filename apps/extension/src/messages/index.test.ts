@@ -8,6 +8,7 @@ import {
   authStateSchema,
   commentModeResponseSchema,
   commentModeToggleSchema,
+  copyElementToggleSchema,
   commentOnElementResponseSchema,
   commentOnElementSchema,
   dataRequestSchema,
@@ -928,4 +929,9 @@ describe("recording placement and prepare schemas", () => {
       expect(RESPONSE_SCHEMAS[type].safeParse(failure("recording_failed")).success).toBe(true);
     }
   });
+});
+
+it("parses copy element toggle messages", () => {
+  expect(copyElementToggleSchema.safeParse({ type: "copyElement.toggle" }).success).toBe(true);
+  expect(copyElementToggleSchema.safeParse({ type: "commentMode.toggle" }).success).toBe(false);
 });

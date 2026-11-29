@@ -1,6 +1,7 @@
 export * from "./anchoring";
 export * from "./context";
 export * from "./context-markdown";
+export * from "./element-markdown";
 export * from "./deep-link";
 export * from "./extension-store";
 export * from "./mentions";

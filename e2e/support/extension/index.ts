@@ -108,15 +108,17 @@ export async function pointPopupAt(
 }
 
 export async function enableSite(popup: Page, workspaceName: string): Promise<void> {
-  await expect(popup.getByTestId("site-state")).toHaveText("Not enabled");
+  await expect(popup.getByRole("button", { name: "Enable on this site" })).toBeVisible();
   await popup.getByRole("button", { name: "Enable on this site" }).click();
-  await expect(popup.getByTestId("site-state")).toHaveText(`Enabled in ${workspaceName}`);
+  await expect(popup.getByRole("button", { name: /^Comment/ })).toBeVisible();
+  await expect(popup.locator("footer").getByText(workspaceName, { exact: true })).toBeVisible();
 }
 
-export async function openSiteMenu(popup: Page): Promise<void> {
-  const trigger = popup.getByRole("button", { name: "More options" });
+export async function openSettings(popup: Page): Promise<void> {
+  const trigger = popup.getByTestId("account-trigger");
   if ((await trigger.getAttribute("aria-expanded")) === "false") {
     await trigger.click();
   }
   await expect(trigger).toHaveAttribute("aria-expanded", "true");
+  await expect(popup.getByRole("group", { name: "Settings" })).toBeVisible();
 }

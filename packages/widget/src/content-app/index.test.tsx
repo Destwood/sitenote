@@ -134,6 +134,7 @@ function makeController(store: Store<ContentState>) {
     start: vi.fn(() => Promise.resolve()),
     stop: vi.fn(),
     toggleCommentMode: vi.fn(() => true),
+    toggleCopyMode: vi.fn(() => true),
     exitCommentMode: vi.fn(),
     enterCommentMode: vi.fn(() => true),
     attachRecording: vi.fn(() => true),

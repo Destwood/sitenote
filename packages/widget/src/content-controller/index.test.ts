@@ -2480,3 +2480,104 @@ describe("sign-in gate of replays", () => {
     expect(state().replay).toBeNull();
   });
 });
+
+describe("copy element mode", () => {
+  function pickCopy() {
+    under = element("#cta");
+    under.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
+  }
+
+  it("enables the picker, copies once and creates no pending thread or backend work", async () => {
+    const write = vi.spyOn(window.navigator.clipboard, "writeText").mockResolvedValue();
+    const { controller: api, state, calls } = await setup();
+    const before = calls().length;
+    expect(api.toggleCopyMode()).toBe(true);
+    expect(state().commentMode).toBe(true);
+    expect(state().toasts.at(-1)?.message).toBe(
+      "Click an element to copy it for AI. Esc to cancel.",
+    );
+    pickCopy();
+    await vi.waitFor(() => {
+      expect(state().toasts.at(-1)?.message).toBe("Copied element for AI");
+    });
+    expect(write).toHaveBeenCalledWith(expect.stringContaining("# Element: button#cta"));
+    expect(state().commentMode).toBe(false);
+    expect(state().pending).toBeNull();
+    expect(state().threads).toEqual([]);
+    expect(calls()).toHaveLength(before);
+  });
+
+  it("cancels on Escape and by toggling twice", async () => {
+    const write = vi.spyOn(window.navigator.clipboard, "writeText").mockResolvedValue();
+    const { controller: api, state } = await setup();
+    api.toggleCopyMode();
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(state().commentMode).toBe(false);
+    expect(api.toggleCopyMode()).toBe(true);
+    expect(api.toggleCopyMode()).toBe(false);
+    pickCopy();
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false, "throw", "missing"])(
+    "falls back to execCommand with result %s and removes the textarea",
+    async (result) => {
+      const clipboard = Object.getOwnPropertyDescriptor(window.navigator, "clipboard");
+      if (result === "missing")
+        Object.defineProperty(window.navigator, "clipboard", {
+          configurable: true,
+          value: undefined,
+        });
+      else vi.spyOn(window.navigator.clipboard, "writeText").mockRejectedValue(new Error("denied"));
+      const copy = vi.fn(() => {
+        expect(document.querySelector("textarea")?.value).toContain("# Element:");
+        if (result === "throw") throw new Error("denied");
+        return result === "missing" || result;
+      });
+      Object.defineProperty(document, "execCommand", { configurable: true, value: copy });
+      try {
+        const { controller: api, state } = await setup();
+        api.toggleCopyMode();
+        pickCopy();
+        await vi.waitFor(() => {
+          expect(copy).toHaveBeenCalledWith("copy");
+        });
+        expect(document.querySelector("textarea")).toBeNull();
+        expect(state().toasts.at(-1)).toMatchObject({
+          message:
+            result === true || result === "missing"
+              ? "Copied element for AI"
+              : "Could not copy the element",
+          variant: result === true || result === "missing" ? "info" : "error",
+        });
+      } finally {
+        Reflect.deleteProperty(document, "execCommand");
+        if (clipboard === undefined) Reflect.deleteProperty(window.navigator, "clipboard");
+        else Object.defineProperty(window.navigator, "clipboard", clipboard);
+      }
+    },
+  );
+
+  it("does not enter before ready", async () => {
+    const { controller: api } = await setup([], { getSiteInfo: () => failure("unauthorized") });
+    expect(api.toggleCopyMode()).toBe(false);
+  });
+
+  it.each(["enterCommentMode", "beginRecordingComment"] as const)(
+    "%s clears copy mode",
+    async (method) => {
+      const write = vi.spyOn(window.navigator.clipboard, "writeText").mockResolvedValue();
+      const { controller: api, state } = await setup([], {
+        submitRecordingDraft: () => failure("unknown"),
+      });
+      api.toggleCopyMode();
+      if (method === "enterCommentMode") api.enterCommentMode("Comment");
+      else expect(api.beginRecordingComment()).toBe(true);
+      pickCopy();
+      await vi.waitFor(() => {
+        expect(state().pending).not.toBeNull();
+      });
+      expect(write).not.toHaveBeenCalled();
+    },
+  );
+});
