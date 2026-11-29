@@ -1,0 +1,109 @@
+name: Publish extension
+
+on:
+  workflow_dispatch:
+    inputs:
+      submit_for_review:
+        type: boolean
+        default: true
+        description: Submit the uploaded version for Chrome review; false only uploads a draft
+      cancel_pending:
+        type: boolean
+        default: false
+        description: Cancel a version that is already waiting for review before uploading
+
+concurrency:
+  group: publish-extension
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  TURBO_TELEMETRY_DISABLED: "1"
+
+jobs:
+  publish:
+    name: Publish extension
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      WXT_SUPABASE_URL: ${{ vars.WXT_SUPABASE_URL }}
+      WXT_SUPABASE_PUBLISHABLE_KEY: ${{ vars.WXT_SUPABASE_PUBLISHABLE_KEY }}
+      WXT_WEB_URL: ${{ vars.WXT_WEB_URL }}
+    steps:
+      - name: Compute the extension version
+        run: |
+          VERSION="0.2.${{ github.run_number }}"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "WXT_EXTENSION_VERSION=$VERSION" >> "$GITHUB_ENV"
+      - name: Require the build variables
+        run: |
+          for name in WXT_SUPABASE_URL WXT_SUPABASE_PUBLISHABLE_KEY WXT_WEB_URL; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Repository variable $name is not set"
+              exit 1
+            fi
+          done
+      - name: Require the store secrets
+        env:
+          CWS_EXTENSION_ID: ${{ secrets.CWS_EXTENSION_ID }}
+          CWS_PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID }}
+          CWS_SERVICE_ACCOUNT_JSON: ${{ secrets.CWS_SERVICE_ACCOUNT_JSON }}
+        run: |
+          for name in CWS_EXTENSION_ID CWS_PUBLISHER_ID CWS_SERVICE_ACCOUNT_JSON; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Repository secret $name is not set"
+              exit 1
+            fi
+          done
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @sitenote/extension build
+      - run: pnpm check:manifest
+      - name: Verify the built manifest version
+        run: |
+          node -e 'const manifest = require("./apps/extension/.output/chrome-mv3/manifest.json"); if (manifest.version !== process.env.VERSION) { console.error(`::error::Expected manifest version ${process.env.VERSION}, found ${manifest.version}`); process.exit(1); }'
+      - run: pnpm --filter @sitenote/extension zip
+      - name: Resolve the Chrome zip
+        run: |
+          zip_path=$(find apps/extension/.output -maxdepth 1 -name '*-chrome.zip')
+          if [ "$(printf '%s\n' "$zip_path" | grep -c .)" != "1" ]; then
+            echo "Expected exactly one Chrome zip in apps/extension/.output, found:"
+            echo "$zip_path"
+            exit 1
+          fi
+          echo "ZIP_PATH=$(realpath "$zip_path")" >> "$GITHUB_ENV"
+      - name: Upload and submit to the Chrome Web Store
+        env:
+          CHROME_API_VERSION: v2
+          CHROME_EXTENSION_ID: ${{ secrets.CWS_EXTENSION_ID }}
+          CHROME_PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID }}
+          CWS_SERVICE_ACCOUNT_JSON: ${{ secrets.CWS_SERVICE_ACCOUNT_JSON }}
+          CHROME_ZIP: ${{ env.ZIP_PATH }}
+          CHROME_SKIP_SUBMIT_REVIEW: ${{ inputs.submit_for_review && 'false' || 'true' }}
+          CHROME_CANCEL_PENDING: ${{ inputs.cancel_pending && 'true' || 'false' }}
+        run: |
+          if ! client_email="$(jq -r .client_email <<<"$CWS_SERVICE_ACCOUNT_JSON" 2>/dev/null)" || [ -z "$client_email" ] || [ "$client_email" = "null" ]; then
+            echo "::error::CWS_SERVICE_ACCOUNT_JSON must contain a non-empty client_email"
+            exit 1
+          fi
+          if ! private_key="$(jq -r .private_key <<<"$CWS_SERVICE_ACCOUNT_JSON" 2>/dev/null)" || [ -z "$private_key" ] || [ "$private_key" = "null" ]; then
+            echo "::error::CWS_SERVICE_ACCOUNT_JSON must contain a non-empty private_key"
+            exit 1
+          fi
+          CHROME_SERVICE_ACCOUNT_CLIENT_EMAIL="$client_email" \
+          CHROME_SERVICE_ACCOUNT_PRIVATE_KEY="$private_key" \
+            pnpm --filter @sitenote/extension exec wxt submit
+      - name: Summarize the publication
+        if: success()
+        env:
+          SUBMITTED_FOR_REVIEW: ${{ inputs.submit_for_review }}
+        run: |
+          echo "Extension version: $VERSION" >> "$GITHUB_STEP_SUMMARY"
+          echo "Submitted for review: $SUBMITTED_FOR_REVIEW" >> "$GITHUB_STEP_SUMMARY"
