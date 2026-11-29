@@ -102,6 +102,18 @@ Without Docker, develop against a cloud Supabase project instead: run `supabase 
 
 `pnpm e2e` needs the local stack and the environment from `pnpm db:env`. The GitHub Actions workflow `CI` runs the checks, the database job, the Edge Function tests and the end-to-end suite on every pull request. The `Media` workflow is manual: it records the demo video, the landing poster and the Open Graph image (`pnpm media:record`) and uploads them as an artifact.
 
+## Publishing the extension
+
+Run the manual workflow: Actions -> Publish extension -> Run workflow.
+It builds with the `WXT_SUPABASE_URL`, `WXT_SUPABASE_PUBLISHABLE_KEY` and `WXT_WEB_URL` repository variables.
+The version is `0.2.<run number>`, higher than the store's 0.1.11 and always growing.
+For a minor or major bump, change the `0.2` base by hand in the workflow.
+WXT (`wxt submit`) uploads through the Chrome Web Store API v2 and submits for review unless `submit_for_review` is unticked.
+Chrome reviews every version; a new upload fails while a previous version is in review unless `cancel_pending` is ticked.
+Required repository secrets: `CWS_EXTENSION_ID`, `CWS_PUBLISHER_ID` and `CWS_SERVICE_ACCOUNT_JSON`.
+The last secret holds the full JSON key of a Google Cloud service account added in the Developer Dashboard under Account.
+See [Chrome Web Store service accounts](https://developer.chrome.com/docs/webstore/service-accounts) for setup.
+
 ## Project structure
 
 ```

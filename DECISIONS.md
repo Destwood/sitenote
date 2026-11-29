@@ -966,3 +966,11 @@ All versions are pinned exactly. No other runtime dependency was added.
 - **Alternatives:** keeping the ZIP as a fallback (two install paths, version drift, and unzip steps users get wrong); keeping the update banner (the store auto-updates).
 - **Why:** one-click install and automatic updates.
 - **Limits:** the extension version is now set by hand in `WXT_EXTENSION_VERSION` or the manifest for each store upload; the store extension id differs from the stable development id, so production needs `NEXT_PUBLIC_EXTENSION_ID` set to `fnaiiehfnllclfomeompfgblfjacocja`.
+
+## D-144 Chrome Web Store upload from CI
+
+- **Chosen:** the manual workflow `.github/workflows/publish-extension.yml` builds, uploads and submits the extension with `wxt submit` against the Chrome Web Store API v2, authenticated by a Google Cloud service account through secrets `CWS_EXTENSION_ID`, `CWS_PUBLISHER_ID` and `CWS_SERVICE_ACCOUNT_JSON`. The version is `0.2.<github.run_number>` through `WXT_EXTENSION_VERSION`, replacing the by-hand bump in D-143. `submit_for_review` and `cancel_pending` are dispatch inputs.
+- **Alternatives:** `chrome-webstore-upload-cli` (a new dependency for what WXT already ships); API v1.1 with an OAuth refresh token (v1.1 shut down on 2026-10-15, and a testing-mode OAuth app's refresh token expires after seven days); a tag push or every push to `main` (store releases are deliberate and every version goes through review); a run number with the old `0.1` base (a new workflow starts at 1, below the store's 0.1.11).
+- **Why:** no ZIP is uploaded by hand; a service account key does not expire and needs no consent flow. `0.2.x` is higher than 0.1.11 and `run_number` only grows, so Chrome never sees a lower version.
+- **Limits:** the first version of an item must still be uploaded by hand (done: 0.1.11); only one service account can be linked to a publisher; failed runs consume run numbers, so versions can skip numbers; a version in review blocks a new upload unless `cancel_pending` is set. Only people with repository write access can run the dispatch, and the key lives in repository secrets.
+- **Status:** supersedes the version handling in D-143.
