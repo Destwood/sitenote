@@ -945,6 +945,7 @@ All versions are pinned exactly. No other runtime dependency was added.
 - **Alternatives:** a GitHub Actions artifact (it expires and needs a login to download), a release per commit (many releases to clean up and no stable link), committing the zip to the repo (bloats git history on every change), linking only the Chrome Web Store (no listing yet).
 - **Why:** a stable link that always serves the latest build with no manual archive or upload. The sources zip that WXT can produce is not published, only the chrome zip.
 - **Limits:** Chrome cannot install a zip in one click, so users unzip it and load it unpacked. There is no auto-update until the Chrome Web Store listing exists. The release is recreated on every run, so the link is briefly missing while the workflow replaces it.
+- **Status:** superseded by D-143.
 
 ## D-141 Tab recordings
 
@@ -958,3 +959,10 @@ All versions are pinned exactly. No other runtime dependency was added.
 - **Alternatives:** creating issues from a thread (out of scope for now); OAuth 2.0 (3LO); storing the site URL as free text with a blocklist; one combined migration; letting a member change an existing link.
 - **Why:** linking an existing task is the smaller path to the same traceability: the issue gets the Sitenote link and the thread shows the issue. The `atlassian.net` allowlist is the SSRF boundary, because the owner supplies the host and the function sends the token to it. Relinking is not offered in the MVP, so a wrong key cannot be changed from the UI.
 - **Limits:** a token is a personal credential, so comments appear as that Atlassian account; Jira Data Center and custom domains are not supported; two simultaneous first links of one thread can both comment on their issues, and only the first is saved.
+
+## D-143 Chrome Web Store as the only install path
+
+- **Chosen:** the web links the Chrome Web Store listing through `EXTENSION_STORE_URL` in `@sitenote/core`; update banners and the rolling `extension-latest` release workflow are removed.
+- **Alternatives:** keeping the ZIP as a fallback (two install paths, version drift, and unzip steps users get wrong); keeping the update banner (the store auto-updates).
+- **Why:** one-click install and automatic updates.
+- **Limits:** the extension version is now set by hand in `WXT_EXTENSION_VERSION` or the manifest for each store upload; the store extension id differs from the stable development id, so production needs `NEXT_PUBLIC_EXTENSION_ID` set to `fnaiiehfnllclfomeompfgblfjacocja`.

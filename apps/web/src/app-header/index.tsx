@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Avatar } from "../avatar";
 import { BrandLink } from "../brand-mark";
 import { DASH_BUTTON_SECONDARY_CLASS, DASH_LINK_CLASS } from "../dashboard-classes";
-import { EXTENSION_DOWNLOAD_URL } from "../extension-download";
+import { EXTENSION_STORE_URL } from "@sitenote/core";
 
 interface AppHeaderProps {
   displayName: string;
@@ -36,8 +36,13 @@ function AccountActions({ canConnectExtension }: AccountActionsProps) {
           <Link href="/extension/connect" className={DASH_LINK_CLASS}>
             Connect the extension
           </Link>
-          <a href={EXTENSION_DOWNLOAD_URL} download className={DASH_LINK_CLASS}>
-            Download extension
+          <a
+            href={EXTENSION_STORE_URL}
+            target="_blank"
+            rel="noreferrer"
+            className={DASH_LINK_CLASS}
+          >
+            Get the extension
           </a>
         </>
       ) : null}
@@ -68,8 +73,13 @@ export function AppAccount({ displayName, canConnectExtension }: AppHeaderProps)
           <Link href="/extension/connect" className={DASH_LINK_CLASS}>
             Connect the extension
           </Link>
-          <a href={EXTENSION_DOWNLOAD_URL} download className={DASH_LINK_CLASS}>
-            Download extension
+          <a
+            href={EXTENSION_STORE_URL}
+            target="_blank"
+            rel="noreferrer"
+            className={DASH_LINK_CLASS}
+          >
+            Get the extension
           </a>
         </>
       ) : null}

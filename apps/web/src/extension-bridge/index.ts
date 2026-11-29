@@ -90,11 +90,6 @@ export function pingExtension(extensionId: string): Promise<ExtensionResult> {
   return request(extensionId, { type: "external.ping" }, PING_TIMEOUT_MS);
 }
 
-export async function readExtensionVersion(extensionId: string): Promise<string | null> {
-  const ping = await pingExtension(extensionId);
-  return ping.status === "ok" ? (ping.version ?? null) : null;
-}
-
 export async function sendSessionToExtension(
   extensionId: string,
   tokens: SessionTokens,
