@@ -402,9 +402,11 @@ describe("SitePanel when the site is enabled", () => {
     const { unmount } = renderPanel();
 
     await screen.findByRole("button", { name: COMMENT_MODE });
-    expect(lastControl().value).toBe(NORTHWIND.id);
-    expect(lastControl().options).toEqual([NORTHWIND]);
-    expect(lastControl().disabled).toBe(false);
+    await vi.waitFor(() => {
+      expect(lastControl().value).toBe(NORTHWIND.id);
+      expect(lastControl().options).toEqual([NORTHWIND]);
+      expect(lastControl().disabled).toBe(false);
+    });
     unmount();
     expect(mocks.onWorkspaceControl).toHaveBeenLastCalledWith(null);
     expect(mocks.onSiteControl).toHaveBeenLastCalledWith(null);
