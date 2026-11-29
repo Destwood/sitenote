@@ -106,6 +106,7 @@ Without Docker, develop against a cloud Supabase project instead: run `supabase 
 
 Run the manual workflow: Actions -> Publish extension -> Run workflow.
 It builds with the `WXT_SUPABASE_URL`, `WXT_SUPABASE_PUBLISHABLE_KEY` and `WXT_WEB_URL` repository variables.
+The store ZIP uses `WXT_STORE_BUILD=1` to omit the manifest `key` and avoid `PKG_MANIFEST_KEY_NOT_MATCH`, since the store assigns its own extension id; development and e2e builds keep the key.
 The version is `0.2.<run number>`, higher than the store's 0.1.11 and always growing.
 For a minor or major bump, change the `0.2` base by hand in the workflow.
 WXT (`wxt submit`) uploads through the Chrome Web Store API v2 and submits for review unless `submit_for_review` is unticked.
