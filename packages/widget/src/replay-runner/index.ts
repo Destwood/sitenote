@@ -538,10 +538,33 @@ export function createReplayRunner(deps: ReplayRunnerDeps): ReplayRunner {
         element = descendants[0] ?? element;
       }
     }
-    const init = { bubbles: true, cancelable: true, composed: true };
-    element.dispatchEvent(new PointerEvent("pointerdown", init));
-    element.dispatchEvent(new MouseEvent("mousedown", init));
-    element.dispatchEvent(new PointerEvent("pointerup", init));
+    const rect = element.getBoundingClientRect();
+    const init = {
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+      view: win,
+      clientX: rect.left + rect.width / 2,
+      clientY: rect.top + rect.height / 2,
+      button: 0,
+      buttons: 0,
+    };
+    const pointer = { ...init, pointerType: "mouse", isPrimary: true };
+    element.dispatchEvent(new PointerEvent("pointerover", pointer));
+    element.dispatchEvent(new PointerEvent("pointerenter", { ...pointer, bubbles: false }));
+    element.dispatchEvent(new MouseEvent("mouseover", init));
+    element.dispatchEvent(new MouseEvent("mouseenter", { ...init, bubbles: false }));
+    element.dispatchEvent(new PointerEvent("pointermove", pointer));
+    element.dispatchEvent(new MouseEvent("mousemove", init));
+    const focusable = element.closest(
+      'a[href],area[href],button,input,select,textarea,summary,iframe,[tabindex],[contenteditable]:not([contenteditable="false"])',
+    );
+    if (focusable instanceof HTMLElement && !focusable.matches(":disabled,[disabled]")) {
+      focusable.focus({ preventScroll: true });
+    }
+    element.dispatchEvent(new PointerEvent("pointerdown", { ...pointer, buttons: 1 }));
+    element.dispatchEvent(new MouseEvent("mousedown", { ...init, buttons: 1 }));
+    element.dispatchEvent(new PointerEvent("pointerup", pointer));
     element.dispatchEvent(new MouseEvent("mouseup", init));
     if (element instanceof HTMLElement) {
       element.click();
