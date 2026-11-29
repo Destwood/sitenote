@@ -8,6 +8,7 @@ export default defineConfig({
   manifest: () =>
     createManifest({
       e2e: true,
+      storeBuild: false,
       webUrl: process.env.WXT_WEB_URL,
       extensionVersion: process.env.WXT_EXTENSION_VERSION,
     }),

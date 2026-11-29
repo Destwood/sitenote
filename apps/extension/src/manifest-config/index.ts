@@ -18,6 +18,7 @@ export const E2E_WEB_MATCHES: readonly string[] = [
 
 export interface ManifestOptions {
   e2e: boolean;
+  storeBuild: boolean;
   webUrl: string | undefined;
   extensionVersion: string | undefined;
 }
@@ -39,7 +40,12 @@ function connectableMatches(e2e: boolean, webUrl: string | undefined): string[] 
   return match === null ? [] : [match];
 }
 
-export function createManifest({ e2e, webUrl, extensionVersion }: ManifestOptions): UserManifest {
+export function createManifest({
+  e2e,
+  storeBuild,
+  webUrl,
+  extensionVersion,
+}: ManifestOptions): UserManifest {
   const matches = connectableMatches(e2e, webUrl);
   return {
     name: "Sitenote",
@@ -47,7 +53,7 @@ export function createManifest({ e2e, webUrl, extensionVersion }: ManifestOption
       ? { version: extensionVersion }
       : {}),
     description: "Figma-style comments on any live website.",
-    key: EXTENSION_PUBLIC_KEY,
+    ...(!storeBuild ? { key: EXTENSION_PUBLIC_KEY } : {}),
     permissions: [
       "storage",
       "identity",
