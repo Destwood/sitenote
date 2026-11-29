@@ -17,7 +17,7 @@ import {
 const RECORDING_STARTED_MESSAGE = "Recording started. Use Stop recording on the page.";
 const BUSY_STREAM_ERROR = "active stream";
 const RECORD_BUTTON_CLASS =
-  "inline-flex h-11 shrink-0 items-center gap-2 rounded-lg border border-neutral-200 bg-white text-sm font-semibold text-neutral-900 hover:bg-neutral-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-900 disabled:cursor-not-allowed disabled:opacity-60";
+  "inline-flex h-11 shrink-0 items-center gap-2 rounded-lg border border-neutral-200 bg-white text-sm font-semibold whitespace-nowrap text-neutral-900 hover:bg-neutral-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-900 disabled:cursor-not-allowed disabled:opacity-60";
 
 const PLACEMENTS = [
   { value: "start", label: "At start" },
@@ -180,7 +180,7 @@ export function RecordButton({
           menuLabel="Attach comment"
           menuTitle="Attach comment"
           disabled={busy}
-          className="shrink-0 [&_[role=menu]]:inset-auto [&_[role=menu]]:right-0 [&_[role=menu]]:bottom-full [&_[role=menu]]:mb-1"
+          className="shrink-0 [&_[role=menu]]:inset-auto [&_[role=menu]]:right-0 [&_[role=menu]]:bottom-full [&_[role=menu]]:mb-1 [&_[role=menu]]:w-36"
           buttonClassName={`${RECORD_BUTTON_CLASS} px-2`}
         >
           <Icon name="record" size={15} className="text-red-600" />
@@ -188,12 +188,12 @@ export function RecordButton({
         </SplitButton>
       )}
       {notice === null ? null : (
-        <p role="status" className="w-full text-sm text-neutral-700">
+        <p role="status" className="w-full basis-full text-sm text-neutral-700">
           {notice}
         </p>
       )}
       {failed === null ? null : (
-        <p role="alert" className={`${ERROR_CLASS} w-full`}>
+        <p role="alert" className={`${ERROR_CLASS} w-full basis-full`}>
           {failed}
         </p>
       )}

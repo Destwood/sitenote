@@ -619,7 +619,7 @@ describe("SitePanel when the site is enabled", () => {
     enabled();
     renderPanel();
     const button = await screen.findByRole("button", { name: COMMENT_MODE });
-    expect(button.classList.contains("flex-1")).toBe(false);
+    expect(button.classList.contains("flex-1")).toBe(true);
     expect(button.classList.contains("gap-2")).toBe(true);
     expect(button.getAttribute("aria-keyshortcuts")).toBe("Alt+Shift+C");
     expect(button.querySelector("kbd")?.textContent).toBe("Alt+Shift+C");
