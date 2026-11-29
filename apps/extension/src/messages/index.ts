@@ -472,6 +472,8 @@ export const pageEventSchema = z.discriminatedUnion("type", [
 
 export type PageEvent = z.infer<typeof pageEventSchema>;
 
+export const copyElementToggleSchema = z.object({ type: z.literal("copyElement.toggle") });
+
 export const commentModeToggleSchema = z.object({ type: z.literal("commentMode.toggle") });
 
 export const commentModeStateSchema = z.object({ active: z.boolean() });

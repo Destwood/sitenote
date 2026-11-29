@@ -7,7 +7,7 @@ import {
   enableSite,
   evaluateIn,
   openPopup,
-  openSiteMenu,
+  openSettings,
   pointPopupAt,
   signIn,
   stopServiceWorker,
@@ -114,7 +114,12 @@ test("a signed-in owner enables Sitenote on the fixture site from the popup", as
   extensionId,
 }) => {
   const { page, popup } = await openFixtureAndPopup(context, extensionId, OWNER);
-  await expect(popup.getByTestId("site-origin")).toHaveText(new URL(FIXTURE_ORIGIN).host);
+  await expect(
+    popup.getByText(
+      `Sitenote will be available whenever you visit ${new URL(FIXTURE_ORIGIN).host}.`,
+      { exact: true },
+    ),
+  ).toBeVisible();
   await expect(popup.getByRole("button", { name: "Enable on this site" })).toBeEnabled();
   await expect(hostOf(page)).toHaveCount(0);
 
@@ -146,7 +151,8 @@ test("enabling survives a reload because the content script is registered", asyn
   await expect(hostOf(page)).toHaveCount(1);
   await expect(hostOf(page)).toHaveAttribute("data-thread-count", String(SEEDED_THREAD_COUNT));
   await popup.reload();
-  await expect(popup.getByTestId("site-state")).toHaveText(`Enabled in ${WORKSPACE_NAME}`);
+  await expect(popup.getByRole("button", { name: /^Comment/ })).toBeVisible();
+  await expect(popup.locator("footer").getByText(WORKSPACE_NAME, { exact: true })).toBeVisible();
 });
 
 test("injecting the content script a second time leaves a single overlay", async ({
@@ -204,10 +210,10 @@ test("disabling removes the overlay, unregisters the script and survives a reloa
   await enableSite(popup, WORKSPACE_NAME);
   await expect(hostOf(page)).toHaveCount(1);
 
-  await openSiteMenu(popup);
+  await openSettings(popup);
   await popup.getByRole("button", { name: "Disable on this site" }).click();
 
-  await expect(popup.getByTestId("site-state")).toHaveText("Not enabled");
+  await expect(popup.getByRole("button", { name: "Enable on this site" })).toBeVisible();
   await expect(hostOf(page)).toHaveCount(0);
   expect(await registeredScriptIds(popup)).toEqual([]);
 
@@ -216,7 +222,7 @@ test("disabling removes the overlay, unregisters the script and survives a reloa
   await page.waitForTimeout(1000);
   await expect(hostOf(page)).toHaveCount(0);
   await popup.reload();
-  await expect(popup.getByTestId("site-state")).toHaveText("Not enabled");
+  await expect(popup.getByRole("button", { name: "Enable on this site" })).toBeVisible();
 });
 
 test("an owner enabling a new origin registers the site in the workspace", async ({
@@ -257,7 +263,7 @@ test("a guest can enable a registered origin but not register a new one", async 
   await popup.getByRole("button", { name: "Enable on this site" }).click();
 
   await expect(popup.getByRole("alert")).toContainText("do not have permission");
-  await expect(popup.getByTestId("site-state")).toHaveText("Not enabled");
+  await expect(popup.getByRole("button", { name: "Enable on this site" })).toBeVisible();
   expect(await siteRows(owner, GUEST_ROUTED_ORIGIN)).toBe(0);
   await expect(hostOf(unregistered)).toHaveCount(0);
 

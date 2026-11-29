@@ -6,7 +6,7 @@ import { PageThreadsPanel } from "../page-threads-panel";
 import { RecordButton } from "../record-button";
 import { TOGGLE_COMMENT_MODE_SHORTCUT } from "../manifest-config";
 import { sendMessage, toggleCommentMode } from "../message-client";
-import { SiteMenu } from "../site-menu";
+import { CopyElementButton } from "../copy-element-button";
 import { createPendingEnable } from "../pending-enable";
 import { ERROR_MESSAGES, type ErrorCode } from "@sitenote/widget";
 import { getTargetTab, hasOriginAccess, requestOriginAccess, type TargetTab } from "../tab-access";
@@ -39,9 +39,18 @@ export interface WorkspaceControl {
   disabled: boolean;
 }
 
+export interface SiteControl {
+  host: string;
+  enabled: boolean;
+  captureErrors: boolean | null;
+  busy: boolean;
+  onToggleCapture: (on: boolean) => void;
+  onDisable: () => void;
+}
+
 interface SitePanelProps {
   webUrl: string;
-  onManageSites: () => void;
+  onSiteControl: (control: SiteControl | null) => void;
   onWorkspaceControl: (control: WorkspaceControl | null) => void;
 }
 
@@ -102,7 +111,7 @@ async function resolveView(): Promise<View> {
   return target === null ? { kind: "unavailable" } : loadView(target);
 }
 
-export function SitePanel({ webUrl, onManageSites, onWorkspaceControl }: SitePanelProps) {
+export function SitePanel({ webUrl, onSiteControl, onWorkspaceControl }: SitePanelProps) {
   const [view, setView] = useState<View>({ kind: "loading" });
   const [workspaceId, setWorkspaceId] = useState("");
   const [busy, setBusy] = useState(false);
@@ -262,29 +271,50 @@ export function SitePanel({ webUrl, onManageSites, onWorkspaceControl }: SitePan
     };
   }, [busy, handleWorkspaceChange, onWorkspaceControl, view, workspaceId]);
 
-  async function changeErrorCapture(tab: Target, enabled: boolean) {
-    if (busy) {
-      return;
-    }
-    setBusy(true);
-    setFailed(null);
-    const result = await sendMessage({
-      type: "sites.setErrorCapture",
-      tabId: tab.id,
-      origin: tab.origin,
-      enabled,
-    });
-    if (!result.ok) {
-      setFailed(ERROR_MESSAGES[result.error.code]);
+  const changeErrorCapture = useCallback(
+    async (tab: Target, enabled: boolean) => {
+      if (busy) {
+        return;
+      }
+      setBusy(true);
+      setFailed(null);
+      const result = await sendMessage({
+        type: "sites.setErrorCapture",
+        tabId: tab.id,
+        origin: tab.origin,
+        enabled,
+      });
+      if (!result.ok) {
+        setFailed(ERROR_MESSAGES[result.error.code]);
+        setBusy(false);
+        return;
+      }
+      setNotice(
+        enabled ? "Console errors will be captured." : "Console errors will not be captured.",
+      );
+      await load();
       setBusy(false);
-      return;
+    },
+    [busy, load],
+  );
+
+  useEffect(() => {
+    if (view.kind !== "enabled" && view.kind !== "disabled") {
+      onSiteControl(null);
+    } else {
+      onSiteControl({
+        host: hostOf(view.tab.origin),
+        enabled: view.kind === "enabled",
+        captureErrors: view.kind === "enabled" ? view.site.captureErrors : null,
+        busy,
+        onToggleCapture: (on) => void changeErrorCapture(view.tab, on),
+        onDisable: () => void disable(view.tab),
+      });
     }
-    setNotice(
-      enabled ? "Console errors will be captured." : "Console errors will not be captured.",
-    );
-    await load();
-    setBusy(false);
-  }
+    return () => {
+      onSiteControl(null);
+    };
+  }, [busy, changeErrorCapture, disable, onSiteControl, view]);
 
   async function toggle(tab: Target) {
     if (busy) {
@@ -356,42 +386,6 @@ export function SitePanel({ webUrl, onManageSites, onWorkspaceControl }: SitePan
 
   return (
     <section aria-label="This site" className="flex flex-col gap-3">
-      <div className="rounded-lg border border-neutral-200 bg-white">
-        <div className="flex items-center gap-2.5 p-2.5">
-          <span
-            aria-hidden="true"
-            className="flex size-8 shrink-0 items-center justify-center rounded-md border border-neutral-200 bg-white text-sm font-bold text-neutral-900 uppercase"
-          >
-            {host.charAt(0)}
-          </span>
-          <div className="flex min-w-0 flex-1 flex-col">
-            <p
-              data-testid="site-origin"
-              className="truncate text-sm font-semibold text-neutral-900"
-            >
-              {host}
-            </p>
-            <p
-              data-testid="site-state"
-              className="mt-0.5 flex items-center gap-1.5 text-xs text-neutral-500"
-            >
-              <span
-                aria-hidden="true"
-                className={`size-1.5 shrink-0 rounded-full ${enabled ? "bg-green-500" : "bg-neutral-400"}`}
-              />
-              {enabled ? `Enabled in ${view.site.workspaceName}` : "Not enabled"}
-            </p>
-          </div>
-          <SiteMenu
-            dashboardUrl={dashboardUrl}
-            captureErrors={enabled ? view.site.captureErrors : null}
-            busy={busy}
-            onToggleCapture={(on) => void changeErrorCapture(tab, on)}
-            onDisable={() => void disable(tab)}
-            onManageSites={onManageSites}
-          />
-        </div>
-      </div>
       {enabled ? (
         <>
           {switched ? (
@@ -411,18 +405,26 @@ export function SitePanel({ webUrl, onManageSites, onWorkspaceControl }: SitePan
               onClick={() => void toggle(tab)}
               disabled={busy}
               aria-keyshortcuts={TOGGLE_COMMENT_MODE_SHORTCUT}
-              className="flex h-11 shrink-0 items-center gap-2 rounded-lg bg-neutral-900 px-3 text-sm font-semibold text-white hover:bg-neutral-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-900 disabled:cursor-not-allowed disabled:opacity-60"
+              className="flex h-11 min-w-0 flex-1 basis-0 items-center gap-2 overflow-hidden rounded-lg bg-neutral-900 px-2.5 text-sm font-semibold whitespace-nowrap text-white hover:bg-neutral-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-900 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              <span className="flex items-center gap-2">
+              <span className="flex items-center gap-1.5">
                 <Icon name="comment" size={17} />
                 Comment
               </span>
-              <kbd className="rounded border border-neutral-600 bg-neutral-800 px-1.5 py-1 font-sans text-[10px] font-normal text-neutral-300">
+              <kbd className="shrink-0 rounded border border-neutral-600 bg-neutral-800 px-1 py-1 font-sans text-[10px] font-normal text-neutral-300">
                 {TOGGLE_COMMENT_MODE_SHORTCUT}
               </kbd>
             </button>
             <RecordButton tabId={tab.id} />
           </div>
+          {switched ? null : (
+            <CopyElementButton
+              tabId={tab.id}
+              onNotice={setNotice}
+              onError={setFailed}
+              disabled={busy}
+            />
+          )}
         </>
       ) : view.workspaces.length === 0 ? (
         <p className="text-sm text-neutral-500">

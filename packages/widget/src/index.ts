@@ -5,6 +5,7 @@ export * from "./content-app";
 export * from "./content-controller";
 export * from "./dom-watcher";
 export * from "./document-style";
+export * from "./element-snapshot";
 export * from "./event-isolation";
 export * from "./page-session";
 export * from "./page-thread-summary";

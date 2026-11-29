@@ -45,9 +45,11 @@ function listenerWith(
   openSidebar: () => MessageResult<PageOpenSidebarState> = () => success({ opened: true }),
   recording: RecordingControls = recordingControls(),
   steps: StepControls = stepControls(),
+  toggleCopy: () => MessageResult<CommentModeState> = () => success({ active: false }),
 ) {
   return createToggleListener({
     extensionId: EXTENSION_ID,
+    toggleCopy,
     toggle,
     commentOnElement,
     listThreads,
@@ -413,6 +415,44 @@ describe("restoreRecording", () => {
 
       expect(deps.show).not.toHaveBeenCalled();
       expect(deps.startSteps).not.toHaveBeenCalled();
+    },
+  );
+});
+
+describe("copyElement.toggle", () => {
+  it("answers extension requests", () => {
+    const toggle = vi.fn(() => success({ active: true }));
+    const respond = vi.fn();
+    listenerWith(
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      toggle,
+    )({ type: "copyElement.toggle" }, { id: EXTENSION_ID }, respond);
+    expect(toggle).toHaveBeenCalledTimes(1);
+    expect(respond).toHaveBeenCalledWith(success({ active: true }));
+  });
+  it.each([{ id: "other" }, {}, { id: EXTENSION_ID, tab: {} }])(
+    "ignores foreign senders %j",
+    (sender) => {
+      const toggle = vi.fn(() => success({ active: true }));
+      const respond = vi.fn();
+      listenerWith(
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        toggle,
+      )({ type: "copyElement.toggle" }, sender, respond);
+      expect(toggle).not.toHaveBeenCalled();
+      expect(respond).not.toHaveBeenCalled();
     },
   );
 });

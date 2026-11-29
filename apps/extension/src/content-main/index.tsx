@@ -112,6 +112,7 @@ export async function startContentScript(ctx: ContentScriptContext, css: string)
   const toggleListener = createToggleListener({
     extensionId: browser.runtime.id,
     toggle: () => whenReady(() => ({ active: widget.toggleCommentMode() })),
+    toggleCopy: () => whenReady(() => ({ active: widget.toggleCopyMode() })),
     commentOnElement: () => whenReady(() => ({ started: widget.commentOnContextTarget() })),
     listThreads: () =>
       whenReady(() => {

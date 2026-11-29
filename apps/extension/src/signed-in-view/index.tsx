@@ -5,7 +5,7 @@ import { AllowedSitesPanel } from "../allowed-sites-panel";
 import { Icon } from "../icon";
 import { type AuthState } from "../messages";
 import { NOTIFICATIONS_PREVIEW_SIZE, NotificationsPanel } from "../notifications-panel";
-import { SitePanel, type WorkspaceControl } from "../site-panel";
+import { SitePanel, type SiteControl, type WorkspaceControl } from "../site-panel";
 import { WorkspacePicker, monogramOf } from "../workspace-picker";
 
 type SignedInState = Extract<AuthState, { status: "signedIn" }>;
@@ -34,6 +34,7 @@ export function SignedInView({ user, webUrl, onSignedOut }: SignedInViewProps) {
   const [tray, setTray] = useState<Tray | null>(null);
   const [unread, setUnread] = useState(0);
   const [workspaceControl, setWorkspaceControl] = useState<WorkspaceControl | null>(null);
+  const [siteControl, setSiteControl] = useState<SiteControl | null>(null);
   const headerRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -121,8 +122,26 @@ export function SignedInView({ user, webUrl, onSignedOut }: SignedInViewProps) {
           </div>
         </div>
         {tray === "account" ? (
-          <div className={`${TRAY_CLASS} w-56`}>
-            <AccountPanel user={user} onSignedOut={onSignedOut} />
+          <div className={`${TRAY_CLASS} w-64`}>
+            <AccountPanel
+              user={user}
+              onSignedOut={onSignedOut}
+              site={
+                siteControl === null
+                  ? null
+                  : {
+                      ...siteControl,
+                      onDisable: () => {
+                        setTray(null);
+                        siteControl.onDisable();
+                      },
+                    }
+              }
+              onManageSites={() => {
+                setTray(null);
+                setScreen("manage");
+              }}
+            />
           </div>
         ) : null}
       </header>
@@ -155,9 +174,7 @@ export function SignedInView({ user, webUrl, onSignedOut }: SignedInViewProps) {
           <SitePanel
             key={siteVersion}
             webUrl={webUrl}
-            onManageSites={() => {
-              setScreen("manage");
-            }}
+            onSiteControl={setSiteControl}
             onWorkspaceControl={setWorkspaceControl}
           />
         </div>

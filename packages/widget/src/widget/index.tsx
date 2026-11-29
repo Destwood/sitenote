@@ -24,6 +24,7 @@ export interface Widget {
   start: ContentController["start"];
   stop: ContentController["stop"];
   toggleCommentMode: ContentController["toggleCommentMode"];
+  toggleCopyMode: ContentController["toggleCopyMode"];
   enterCommentMode: ContentController["enterCommentMode"];
   attachRecording: ContentController["attachRecording"];
   beginRecordingComment: ContentController["beginRecordingComment"];
@@ -102,6 +103,7 @@ export function createWidget({ backend, document, window, webUrl }: WidgetOption
     start: controller.start,
     stop: controller.stop,
     toggleCommentMode: controller.toggleCommentMode,
+    toggleCopyMode: controller.toggleCopyMode,
     enterCommentMode: controller.enterCommentMode,
     attachRecording: controller.attachRecording,
     beginRecordingComment: controller.beginRecordingComment,

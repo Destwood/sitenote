@@ -49,6 +49,18 @@ export async function toggleCommentMode(tabId: number): Promise<MessageResult<Co
   }
 }
 
+export async function toggleCopyElementMode(
+  tabId: number,
+): Promise<MessageResult<CommentModeState>> {
+  try {
+    const raw: unknown = await browser.tabs.sendMessage(tabId, { type: "copyElement.toggle" });
+    const parsed = commentModeResponseSchema.safeParse(raw);
+    return parsed.success ? parsed.data : failure("page_unavailable");
+  } catch {
+    return failure("page_unavailable");
+  }
+}
+
 export async function commentOnElement(
   tabId: number,
 ): Promise<MessageResult<CommentOnElementState>> {

@@ -1,10 +1,12 @@
+import { useCallback, useState } from "react";
+import { AccountPanel } from "../account-panel";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { failure, success } from "@sitenote/widget";
 import type { SiteInfo, WorkspaceInfo } from "@sitenote/widget";
-import { LAST_WORKSPACE_KEY, SitePanel, hostOf, type WorkspaceControl } from ".";
+import { LAST_WORKSPACE_KEY, SitePanel, hostOf, type WorkspaceControl, type SiteControl } from ".";
 
 const mocks = vi.hoisted(() => ({
   sendMessage: vi.fn(),
@@ -14,13 +16,15 @@ const mocks = vi.hoisted(() => ({
   requestOriginAccess: vi.fn(),
   pendingSet: vi.fn(),
   pendingClear: vi.fn(),
-  onManageSites: vi.fn(),
+  onSiteControl: vi.fn<(control: SiteControl | null) => void>(),
+  toggleCopyElementMode: vi.fn(),
   onWorkspaceControl: vi.fn<(control: WorkspaceControl | null) => void>(),
 }));
 
 vi.mock("../message-client", () => ({
   sendMessage: mocks.sendMessage,
   toggleCommentMode: mocks.toggleCommentMode,
+  toggleCopyElementMode: mocks.toggleCopyElementMode,
 }));
 
 vi.mock("../tab-access", () => ({
@@ -80,14 +84,31 @@ function route(handlers: Record<string, () => unknown>) {
   });
 }
 
-function renderPanel() {
-  return render(
-    <SitePanel
-      webUrl="https://web.test"
-      onManageSites={mocks.onManageSites}
-      onWorkspaceControl={mocks.onWorkspaceControl}
-    />,
+function PanelWithAccount() {
+  const [site, setSite] = useState<SiteControl | null>(null);
+  const onSiteControl = useCallback((control: SiteControl | null) => {
+    mocks.onSiteControl(control);
+    setSite(control);
+  }, []);
+  return (
+    <>
+      <SitePanel
+        webUrl="https://web.test"
+        onSiteControl={onSiteControl}
+        onWorkspaceControl={mocks.onWorkspaceControl}
+      />
+      <AccountPanel
+        user={{ id: "u", displayName: "Member", email: null, isAnonymous: false }}
+        site={site}
+        onManageSites={vi.fn()}
+        onSignedOut={vi.fn()}
+      />
+    </>
   );
+}
+
+function renderPanel() {
+  return render(<PanelWithAccount />);
 }
 
 function lastControl(): WorkspaceControl {
@@ -98,8 +119,10 @@ function lastControl(): WorkspaceControl {
   return control;
 }
 
-async function openMenu(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(await screen.findByRole("button", { name: "More options" }));
+async function waitForEnabledSite() {
+  await vi.waitFor(() => {
+    expect(mocks.onSiteControl.mock.lastCall?.[0]?.enabled).toBe(true);
+  });
 }
 
 function chooseWorkspace(id: string) {
@@ -142,8 +165,9 @@ describe("SitePanel unavailable pages", () => {
     );
     expect(screen.getByText("Chrome system pages can’t be annotated.")).toBeTruthy();
     expect(mocks.sendMessage).not.toHaveBeenCalled();
-    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByRole("button", { name: COMMENT_MODE })).toBeNull();
     expect(mocks.onWorkspaceControl).toHaveBeenLastCalledWith(null);
+    expect(mocks.onSiteControl).toHaveBeenLastCalledWith(null);
   });
 
   it("shows a status with a spinner while the page is checked", () => {
@@ -152,6 +176,7 @@ describe("SitePanel unavailable pages", () => {
     renderPanel();
 
     expect(screen.getByRole("status").textContent).toBe("Checking this page...");
+    expect(mocks.onSiteControl).toHaveBeenLastCalledWith(null);
   });
 });
 
@@ -163,17 +188,23 @@ describe("SitePanel when the site is not enabled", () => {
     });
   }
 
-  it("shows the host and the state in the card and publishes both workspaces for the footer", async () => {
+  it("shows the enable action and host helper and publishes both workspaces for the footer", async () => {
     notEnabled();
 
     renderPanel();
 
-    expect((await screen.findByTestId("site-state")).textContent).toBe("Not enabled");
-    expect(screen.getByTestId("site-origin").textContent).toBe(HOST);
+    expect(await screen.findByRole("button", { name: "Enable on this site" })).toBeTruthy();
+    expect(screen.getByText(`Sitenote will be available whenever you visit ${HOST}.`)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Workspace" })).toBeNull();
     expect(lastControl().value).toBe(NORTHWIND.id);
     expect(lastControl().options).toEqual([NORTHWIND, AGENCY]);
     expect(lastControl().disabled).toBe(false);
+    expect(mocks.onSiteControl.mock.lastCall?.[0]).toMatchObject({
+      host: HOST,
+      enabled: false,
+      captureErrors: null,
+      busy: false,
+    });
     expect(mocks.sendMessage).toHaveBeenCalledWith({ type: "sites.forOrigin", origin: ORIGIN });
   });
 
@@ -219,6 +250,7 @@ describe("SitePanel when the site is not enabled", () => {
     renderPanel();
 
     expect(await screen.findByRole("button", { name: "Enable on this site" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Copy element context" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Workspace" })).toBeNull();
     expect(lastControl().options).toEqual([NORTHWIND]);
   });
@@ -244,35 +276,6 @@ describe("SitePanel when the site is not enabled", () => {
     expect(screen.queryByRole("button", { name: "Enable on this site" })).toBeNull();
   });
 
-  it("opens the dashboard of the workspace selected for the site from the menu", async () => {
-    const user = userEvent.setup();
-    notEnabled();
-    renderPanel();
-    await vi.waitFor(() => {
-      expect(lastControl().options).toHaveLength(2);
-    });
-    chooseWorkspace(AGENCY.id);
-
-    await openMenu(user);
-
-    expect(screen.getByRole("link", { name: "Open dashboard" }).getAttribute("href")).toBe(
-      `https://web.test/app/w/${AGENCY.id}`,
-    );
-  });
-
-  it("opens the dashboard route from the menu when the user has no workspace", async () => {
-    const user = userEvent.setup();
-    notEnabled([]);
-    renderPanel();
-    await screen.findByRole("link", { name: "Create one on the web" });
-
-    await openMenu(user);
-
-    expect(screen.getByRole("link", { name: "Open dashboard" }).getAttribute("href")).toBe(
-      "https://web.test/app/dashboard",
-    );
-  });
-
   it("hands the enable to the background and waits until the site is enabled", async () => {
     const user = userEvent.setup();
     let polls = 0;
@@ -296,7 +299,7 @@ describe("SitePanel when the site is not enabled", () => {
     await user.click(screen.getByRole("button", { name: "Enable on this site" }));
 
     await vi.waitFor(() => {
-      expect(screen.getByTestId("site-state").textContent).toBe("Enabled in Agency");
+      expect(screen.getByRole("button", { name: COMMENT_MODE })).toBeTruthy();
     });
     expect(mocks.pendingSet).toHaveBeenCalledWith({
       tabId: 7,
@@ -337,7 +340,7 @@ describe("SitePanel when the site is not enabled", () => {
     expect(mocks.sendMessage).not.toHaveBeenCalledWith(
       expect.objectContaining({ type: "sites.enable" }),
     );
-    expect((await screen.findByTestId("site-state")).textContent).toBe("Not enabled");
+    expect(await screen.findByRole("button", { name: "Enable on this site" })).toBeTruthy();
   });
 
   it("enables a site that already has permission right away in its only workspace", async () => {
@@ -356,7 +359,7 @@ describe("SitePanel when the site is not enabled", () => {
 
     await user.click(await screen.findByRole("button", { name: "Enable on this site" }));
 
-    expect((await screen.findByTestId("site-state")).textContent).toBe("Enabled in Northwind");
+    expect(await screen.findByRole("button", { name: COMMENT_MODE })).toBeTruthy();
     expect(mocks.sendMessage).toHaveBeenCalledWith({
       type: "sites.enable",
       tabId: 7,
@@ -398,46 +401,51 @@ describe("SitePanel when the site is enabled", () => {
 
     const { unmount } = renderPanel();
 
-    await screen.findByTestId("site-state");
-    expect(lastControl().value).toBe(NORTHWIND.id);
-    expect(lastControl().options).toEqual([NORTHWIND]);
-    expect(lastControl().disabled).toBe(false);
+    await screen.findByRole("button", { name: COMMENT_MODE });
+    await vi.waitFor(() => {
+      expect(lastControl().value).toBe(NORTHWIND.id);
+      expect(lastControl().options).toEqual([NORTHWIND]);
+      expect(lastControl().disabled).toBe(false);
+    });
     unmount();
     expect(mocks.onWorkspaceControl).toHaveBeenLastCalledWith(null);
+    expect(mocks.onSiteControl).toHaveBeenLastCalledWith(null);
   });
 
-  it("orders the card, the comments overview and then the comment mode button", async () => {
+  it("orders the comments overview, comment mode and copy buttons", async () => {
     enabled();
 
     renderPanel();
 
-    const origin = await screen.findByTestId("site-origin");
     const threads = await screen.findByTestId("page-threads-panel");
     const mode = screen.getByRole("button", { name: COMMENT_MODE });
-    expect(origin.compareDocumentPosition(threads) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const copy = screen.getByRole("button", { name: "Copy element context" });
+    expect(mode.compareDocumentPosition(copy) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(threads.compareDocumentPosition(mode) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("shows the host, the state, the comment mode button with its shortcut and the menu", async () => {
-    const user = userEvent.setup();
+  it("publishes site settings and shows the comment shortcut", async () => {
     enabled();
 
     renderPanel();
 
-    expect((await screen.findByTestId("site-state")).textContent).toBe("Enabled in Northwind");
-    expect(screen.getByTestId("site-origin").textContent).toBe(HOST);
+    expect(await screen.findByRole("button", { name: COMMENT_MODE })).toBeTruthy();
+    expect(mocks.onSiteControl.mock.lastCall?.[0]).toMatchObject({
+      host: HOST,
+      enabled: true,
+      captureErrors: true,
+      busy: false,
+    });
     expect(screen.getByRole("button", { name: COMMENT_MODE }).textContent).toContain("Alt+Shift+C");
     expect(
       screen.getByRole("button", { name: COMMENT_MODE }).getAttribute("aria-keyshortcuts"),
     ).toBe("Alt+Shift+C");
     expect(screen.queryByRole("button", { name: /Workspace/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Disable on this site" })).toBeNull();
-    expect(screen.queryByRole("checkbox")).toBeNull();
 
-    await openMenu(user);
+    await waitForEnabledSite();
 
-    expect(screen.getByRole("button", { name: "Disable on this site" })).toBeTruthy();
-    expect(screen.getByRole("checkbox", { name: "Capture console errors" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Disable on this site" })).toBeTruthy();
+    expect(await screen.findByRole("checkbox", { name: "Capture console errors" })).toBeTruthy();
   });
 
   it("publishes every workspace for the footer picker when the user belongs to more than one", async () => {
@@ -476,6 +484,7 @@ describe("SitePanel when the site is enabled", () => {
       within(hint).getByText("Refresh the page to load this workspace's comments."),
     ).toBeTruthy();
     expect(screen.queryByTestId("page-threads-panel")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Copy element context" })).toBeNull();
     expect(mocks.sendMessage).toHaveBeenCalledWith({
       type: "sites.switchWorkspace",
       origin: ORIGIN,
@@ -485,7 +494,7 @@ describe("SitePanel when the site is enabled", () => {
       expect.objectContaining({ type: "sites.disable" }),
     );
     expect(localStorage.getItem(LAST_WORKSPACE_KEY)).toBe(AGENCY.id);
-    expect(screen.getByTestId("site-state").textContent).toBe("Enabled in Agency");
+    expect(screen.getByRole("button", { name: COMMENT_MODE })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Enable on this site" })).toBeNull();
     expect(lastControl().value).toBe(AGENCY.id);
   });
@@ -512,8 +521,8 @@ describe("SitePanel when the site is enabled", () => {
     chooseWorkspace(AGENCY.id);
     expect(await screen.findByRole("status")).toBeTruthy();
 
-    await openMenu(user);
-    await user.click(screen.getByRole("button", { name: "Disable on this site" }));
+    await waitForEnabledSite();
+    await user.click(await screen.findByRole("button", { name: "Disable on this site" }));
 
     expect(await screen.findByRole("button", { name: "Enable on this site" })).toBeTruthy();
     expect(screen.queryByRole("status")).toBeNull();
@@ -539,7 +548,7 @@ describe("SitePanel when the site is enabled", () => {
     expect(mocks.sendMessage).not.toHaveBeenCalledWith(
       expect.objectContaining({ type: "sites.disable" }),
     );
-    expect(screen.getByTestId("site-state").textContent).toBe("Enabled in Northwind");
+    expect(screen.getByRole("button", { name: COMMENT_MODE })).toBeTruthy();
     expect(lastControl().value).toBe(NORTHWIND.id);
   });
 
@@ -575,29 +584,6 @@ describe("SitePanel when the site is enabled", () => {
     expect(screen.queryByTestId("page-threads-panel")).toBeNull();
   });
 
-  it("opens the allowed sites screen from the menu", async () => {
-    const user = userEvent.setup();
-    enabled();
-    renderPanel();
-
-    await openMenu(user);
-    await user.click(screen.getByRole("button", { name: "Allowed sites" }));
-
-    expect(mocks.onManageSites).toHaveBeenCalledOnce();
-  });
-
-  it("opens the dashboard of the enabled workspace from the menu", async () => {
-    const user = userEvent.setup();
-    enabled([NORTHWIND, AGENCY]);
-    renderPanel();
-
-    await openMenu(user);
-
-    expect(screen.getByRole("link", { name: "Open dashboard" }).getAttribute("href")).toBe(
-      `https://web.test/app/w/${NORTHWIND.id}`,
-    );
-  });
-
   it("toggles comment mode in the tab and reports the new state", async () => {
     const user = userEvent.setup();
     enabled();
@@ -615,11 +601,53 @@ describe("SitePanel when the site is enabled", () => {
     expect(mocks.toggleCommentMode).toHaveBeenCalledWith(7);
   });
 
+  it("routes copy notices and errors into the site feedback", async () => {
+    const user = userEvent.setup();
+    enabled();
+    mocks.toggleCopyElementMode.mockResolvedValueOnce(success({ active: true }));
+    mocks.toggleCopyElementMode.mockResolvedValueOnce(failure("page_unavailable"));
+    renderPanel();
+    const copy = await screen.findByRole("button", { name: "Copy element context" });
+    await user.click(copy);
+    expect((await screen.findByRole("status")).textContent).toBe(
+      "Copy mode is on. Click an element on the page.",
+    );
+    await user.click(copy);
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Sitenote is not available on this page.",
+    );
+    expect(mocks.toggleCopyElementMode).toHaveBeenCalledWith(7);
+  });
+
+  it("publishes busy state and disables copy while another action is pending", async () => {
+    const user = userEvent.setup();
+    enabled();
+    let answer: (result: ReturnType<typeof success<{ active: boolean }>>) => void = () => undefined;
+    mocks.toggleCommentMode.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    renderPanel();
+    await user.click(await screen.findByRole("button", { name: COMMENT_MODE }));
+    expect(mocks.onSiteControl.mock.lastCall?.[0]?.busy).toBe(true);
+    expect(screen.getByRole("button", { name: "Copy element context" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    act(() => {
+      answer(success({ active: true }));
+    });
+    await vi.waitFor(() => {
+      expect(mocks.onSiteControl.mock.lastCall?.[0]?.busy).toBe(false);
+    });
+  });
+
   it("keeps Comment narrow with its icon and shortcut", async () => {
     enabled();
     renderPanel();
     const button = await screen.findByRole("button", { name: COMMENT_MODE });
-    expect(button.classList.contains("flex-1")).toBe(false);
+    expect(button.classList.contains("flex-1")).toBe(true);
     expect(button.classList.contains("gap-2")).toBe(true);
     expect(button.getAttribute("aria-keyshortcuts")).toBe("Alt+Shift+C");
     expect(button.querySelector("kbd")?.textContent).toBe("Alt+Shift+C");
@@ -640,20 +668,21 @@ describe("SitePanel when the site is enabled", () => {
   });
 
   it("shows the console error switch as on by default and as off when the site opted out", async () => {
-    const user = userEvent.setup();
     route({ "sites.forOrigin": () => success({ ...SITE, captureErrors: false }) });
     const { unmount } = renderPanel();
-    await openMenu(user);
+    await waitForEnabledSite();
     expect(
-      screen.getByRole<HTMLInputElement>("checkbox", { name: "Capture console errors" }).checked,
+      (await screen.findByRole<HTMLInputElement>("checkbox", { name: "Capture console errors" }))
+        .checked,
     ).toBe(false);
     unmount();
 
     enabled();
     renderPanel();
-    await openMenu(user);
+    await waitForEnabledSite();
     expect(
-      screen.getByRole<HTMLInputElement>("checkbox", { name: "Capture console errors" }).checked,
+      (await screen.findByRole<HTMLInputElement>("checkbox", { name: "Capture console errors" }))
+        .checked,
     ).toBe(true);
   });
 
@@ -668,7 +697,7 @@ describe("SitePanel when the site is enabled", () => {
       },
     });
     renderPanel();
-    await openMenu(user);
+    await waitForEnabledSite();
 
     await user.click(await screen.findByRole("checkbox", { name: "Capture console errors" }));
 
@@ -693,7 +722,7 @@ describe("SitePanel when the site is enabled", () => {
       "sites.setErrorCapture": () => failure("unknown"),
     });
     renderPanel();
-    await openMenu(user);
+    await waitForEnabledSite();
 
     await user.click(await screen.findByRole("checkbox", { name: "Capture console errors" }));
 
@@ -703,7 +732,7 @@ describe("SitePanel when the site is enabled", () => {
     ).toBe(true);
   });
 
-  it("disables the site from the menu and goes back to the picker", async () => {
+  it("disables the site from the account settings and goes back to the picker", async () => {
     const user = userEvent.setup();
     let isEnabled = true;
     route({
@@ -715,11 +744,11 @@ describe("SitePanel when the site is enabled", () => {
       },
     });
     renderPanel();
-    await openMenu(user);
+    await waitForEnabledSite();
 
     await user.click(await screen.findByRole("button", { name: "Disable on this site" }));
 
-    expect((await screen.findByTestId("site-state")).textContent).toBe("Not enabled");
+    expect(await screen.findByRole("button", { name: "Enable on this site" })).toBeTruthy();
     expect(mocks.sendMessage).toHaveBeenCalledWith({ type: "sites.disable", origin: ORIGIN });
   });
 
@@ -727,12 +756,12 @@ describe("SitePanel when the site is enabled", () => {
     const user = userEvent.setup();
     route({ "sites.forOrigin": () => success(SITE), "sites.disable": () => failure("unknown") });
     renderPanel();
-    await openMenu(user);
+    await waitForEnabledSite();
 
     await user.click(await screen.findByRole("button", { name: "Disable on this site" }));
 
     expect((await screen.findByRole("alert")).textContent).toBe("Something went wrong. Try again.");
-    expect(screen.getByTestId("site-state").textContent).toBe("Enabled in Northwind");
+    expect(screen.getByRole("button", { name: COMMENT_MODE })).toBeTruthy();
   });
 });
 
@@ -747,7 +776,7 @@ describe("SitePanel errors", () => {
     route({ "sites.forOrigin": () => success(SITE) });
     await user.click(screen.getByRole("button", { name: "Try again" }));
 
-    expect((await screen.findByTestId("site-state")).textContent).toBe("Enabled in Northwind");
+    expect(await screen.findByRole("button", { name: COMMENT_MODE })).toBeTruthy();
   });
 
   it("shows an error when the workspaces cannot be loaded", async () => {
@@ -759,5 +788,6 @@ describe("SitePanel errors", () => {
     renderPanel();
 
     expect((await screen.findByRole("alert")).textContent).toBe("Sign in to Sitenote to continue.");
+    expect(mocks.onSiteControl).toHaveBeenLastCalledWith(null);
   });
 });

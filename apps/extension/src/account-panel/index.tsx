@@ -1,15 +1,19 @@
 import { useState } from "react";
 
-import { ERROR_CLASS } from "../form-controls";
+import { ERROR_CLASS, MENU_ITEM_CLASS } from "../form-controls";
 import { Icon } from "../icon";
 import { sendMessage } from "../message-client";
 import { type AuthState } from "../messages";
 import { ERROR_MESSAGES, type ErrorCode } from "@sitenote/widget";
+import { SelectionPlacementControl } from "../selection-placement-control";
+import type { SiteControl } from "../site-panel";
 
 type SignedInState = Extract<AuthState, { status: "signedIn" }>;
 
 interface AccountPanelProps {
   user: SignedInState["user"];
+  site: SiteControl | null;
+  onManageSites: () => void;
   onSignedOut: (state: AuthState) => void;
 }
 
@@ -17,7 +21,7 @@ export function initialOf(name: string): string {
   return Array.from(name.trim())[0]?.toLocaleUpperCase() ?? "?";
 }
 
-export function AccountPanel({ user, onSignedOut }: AccountPanelProps) {
+export function AccountPanel({ user, site, onManageSites, onSignedOut }: AccountPanelProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ErrorCode | null>(null);
 
@@ -58,6 +62,50 @@ export function AccountPanel({ user, onSignedOut }: AccountPanelProps) {
           )}
         </span>
       </div>
+      <div role="group" aria-label="Settings" className="flex flex-col gap-0.5">
+        <h3 className="px-2 pt-2 text-xs font-semibold text-neutral-500">Settings</h3>
+        <SelectionPlacementControl />
+        {site?.captureErrors == null ? null : (
+          <label className="relative flex cursor-pointer items-center justify-between gap-3 rounded-md px-2 py-2 hover:bg-neutral-100">
+            <span className="flex flex-col">
+              <span id="capture-console-errors" className="text-sm font-medium text-neutral-900">
+                Capture console errors
+              </span>
+              <span className="text-xs text-neutral-500">Attach recent errors to comments</span>
+            </span>
+            <input
+              type="checkbox"
+              aria-labelledby="capture-console-errors"
+              checked={site.captureErrors}
+              disabled={site.busy}
+              onChange={(event) => {
+                site.onToggleCapture(event.target.checked);
+              }}
+              className="peer absolute top-1/2 right-2 h-4 w-7 -translate-y-1/2 cursor-pointer opacity-0 disabled:cursor-default"
+            />
+            <span className="pointer-events-none relative inline-flex h-4 w-7 shrink-0 rounded-full bg-neutral-300 transition-colors after:absolute after:top-0.5 after:left-0.5 after:size-3 after:rounded-full after:bg-white after:shadow-sm after:transition-transform after:content-[''] peer-checked:bg-green-600 peer-checked:after:translate-x-3 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-neutral-900 peer-disabled:opacity-60" />
+          </label>
+        )}
+        <button type="button" className={MENU_ITEM_CLASS} onClick={onManageSites}>
+          <Icon name="sites" size={15} />
+          Allowed sites
+        </button>
+        {site?.enabled ? (
+          <>
+            <p className="px-2 pt-2 text-xs text-neutral-500">On {site.host}</p>
+            <button
+              type="button"
+              disabled={site.busy}
+              className={`${MENU_ITEM_CLASS} text-red-700`}
+              onClick={site.onDisable}
+            >
+              <Icon name="error" size={15} />
+              Disable on this site
+            </button>
+          </>
+        ) : null}
+      </div>
+      <hr className="my-1 border-neutral-200" />
       <button
         type="button"
         onClick={() => void handleSignOut()}
