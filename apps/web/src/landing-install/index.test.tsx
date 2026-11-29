@@ -1,18 +1,19 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { EXTENSION_DOWNLOAD_URL } from "../extension-download";
+import { EXTENSION_STORE_URL } from "@sitenote/core";
 import { LandingInstall } from ".";
 
 describe("LandingInstall", () => {
-  it("offers the latest build as a download and gives the steps to load it unpacked", () => {
+  it("links to the Chrome Web Store", () => {
     render(<LandingInstall />);
     const section = screen.getByRole("region", { name: "Install the extension" });
     expect(section.id).toBe("install");
-    expect(within(section).getAllByRole("listitem")).toHaveLength(3);
-    expect(within(section).getByText("Chrome Web Store listing coming soon.")).toBeTruthy();
-    const download = within(section).getByRole("link", { name: "Download extension (.zip)" });
-    expect(download.getAttribute("href")).toBe(EXTENSION_DOWNLOAD_URL);
-    expect(download.hasAttribute("download")).toBe(true);
+    expect(within(section).queryAllByRole("listitem")).toHaveLength(0);
+    const download = within(section).getByRole("link", { name: "Add to Chrome" });
+    expect(download.getAttribute("href")).toBe(EXTENSION_STORE_URL);
+    expect(download.getAttribute("target")).toBe("_blank");
+    expect(download.getAttribute("rel")).toBe("noreferrer");
+    expect(download.hasAttribute("download")).toBe(false);
   });
 });

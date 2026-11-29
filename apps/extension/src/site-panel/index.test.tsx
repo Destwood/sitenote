@@ -47,8 +47,6 @@ vi.mock("../selection-placement-control", () => ({ SelectionPlacementControl: ()
 
 vi.mock("../record-button", () => ({ RecordButton: () => null }));
 
-vi.mock("../update-notice", () => ({ ExtensionUpdateNotice: () => null }));
-
 vi.mock("wxt/browser", () => ({
   browser: { storage: { local: {} }, runtime: { getManifest: () => ({ version: "0.1.7" }) } },
 }));

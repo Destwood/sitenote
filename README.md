@@ -82,7 +82,7 @@ To load the extension, build it and open `chrome://extensions`, turn on Develope
 pnpm --filter @sitenote/extension build
 ```
 
-The latest build as a zip is at https://github.com/Destwood/sitenote/releases/download/extension-latest/sitenote-extension.zip, and the Release extension workflow publishes it on every push to `main` that changes the extension or its packages.
+The extension is available in the [Chrome Web Store](https://chromewebstore.google.com/detail/sitenote/fnaiiehfnllclfomeompfgblfjacocja).
 
 Without Docker, develop against a cloud Supabase project instead: run `supabase link`, `supabase db push` and `supabase config push`, copy `.env.cloud.example` to `.env.cloud`, fill it in, and run `pnpm db:env:cloud`. `.env.cloud` holds secrets and stays out of git.
 

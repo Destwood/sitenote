@@ -2,7 +2,7 @@ export * from "./anchoring";
 export * from "./context";
 export * from "./context-markdown";
 export * from "./deep-link";
-export * from "./extension-update";
+export * from "./extension-store";
 export * from "./mentions";
 export { SITENOTE_ROOT_TAG } from "./overlay";
 export * from "./recording-steps";
