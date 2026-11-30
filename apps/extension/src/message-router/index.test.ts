@@ -70,18 +70,18 @@ function createFakes() {
     forOrigin: vi.fn(() => Promise.resolve(success(null))),
     listThreads: vi.fn(() => Promise.resolve(success([]))),
     listSiteThreads: vi.fn(() => Promise.resolve(success([]))),
-    createThread: vi.fn(),
+    createThread: vi.fn(() => Promise.resolve(failure("unknown"))),
     screenshotUrl: vi.fn(() => Promise.resolve(success(null))),
     recordingUrl: vi.fn(() => Promise.resolve(success(null))),
     replaySource: vi.fn(() => Promise.resolve(success(null))),
-    setThreadStatus: vi.fn(),
+    setThreadStatus: vi.fn(() => Promise.resolve(failure("unknown"))),
     clickUpStatus: vi.fn(() => Promise.resolve(success(true))),
-    clickUpCreateTask: vi.fn(),
+    clickUpCreateTask: vi.fn(() => Promise.resolve(failure("unknown"))),
     jiraStatus: vi.fn(() => Promise.resolve(success(true))),
-    jiraLinkIssue: vi.fn(),
+    jiraLinkIssue: vi.fn(() => Promise.resolve(failure("unknown"))),
     getShare: vi.fn(() => Promise.resolve(success(null))),
     setShare: vi.fn(() => Promise.resolve(success(null))),
-    createComment: vi.fn(),
+    createComment: vi.fn(() => Promise.resolve(failure("unknown"))),
     updateComment: vi.fn(),
     deleteComment: vi.fn(),
     listWorkspaces: vi.fn(() => Promise.resolve(success([]))),
@@ -157,6 +157,7 @@ function setup(
     enabled?: boolean;
     onWake?: () => Promise<void>;
     recordingDrafts?: RecordingDraftService;
+    track?: (event: string) => void;
   } = {},
 ) {
   const fakes = createFakes();
@@ -174,6 +175,7 @@ function setup(
     getEnabledSite,
     onWake,
     ...(options.recordingDrafts === undefined ? {} : { recordingDrafts: options.recordingDrafts }),
+    ...(options.track === undefined ? {} : { track: options.track }),
   });
   return { route, onWake, getEnabledSite, ...fakes };
 }
@@ -641,6 +643,34 @@ describe("createMessageRouter error capture and test messages", () => {
     expect(await route({ type: "__test.failNextUpload" }, POPUP)).toEqual(
       failure("invalid_request"),
     );
+  });
+});
+
+describe("createMessageRouter analytics", () => {
+  it("reports a tracked request only when it succeeds", async () => {
+    const track = vi.fn();
+    const { route, service } = setup({ track });
+
+    expect(await route({ type: "auth.signOut" }, POPUP)).toEqual(success(SIGNED_OUT));
+    expect(track).toHaveBeenCalledExactlyOnceWith("signed_out");
+
+    vi.mocked(service.signOut).mockResolvedValueOnce(failure("unknown"));
+    expect(await route({ type: "auth.signOut" }, POPUP)).toEqual(failure("unknown"));
+    expect(track).toHaveBeenCalledOnce();
+  });
+
+  it("never reports requests that are not tracked", async () => {
+    const track = vi.fn();
+    const { route } = setup({ track });
+
+    expect(await route({ type: "auth.getState" }, POPUP)).toEqual(success(SIGNED_OUT));
+    expect(track).not.toHaveBeenCalled();
+  });
+
+  it("handles tracked requests when no tracker is installed", async () => {
+    const { route } = setup();
+
+    expect(await route({ type: "auth.signOut" }, POPUP)).toEqual(success(SIGNED_OUT));
   });
 });
 

@@ -2,6 +2,7 @@ import { createSitenoteClient } from "@sitenote/db";
 import type { AuthChangeEvent, Session } from "@supabase/supabase-js";
 import { browser } from "wxt/browser";
 
+import { createAnalytics } from "../analytics";
 import { createAuthService } from "../auth-service";
 import { createBadge } from "../badge";
 import { createCaptureStore } from "../capture-store";
@@ -57,6 +58,14 @@ function ignoreFailure(task: Promise<unknown>): void {
 export function startBackground(): void {
   ignoreFailure(restrictToTrustedContexts(browser.storage.local));
   const env = getExtensionEnv();
+  const analytics = createAnalytics({
+    key: env.posthogKey,
+    host: env.posthogHost,
+    storage: browser.storage.local,
+    fetchImpl: fetch,
+    version: browser.runtime.getManifest().version,
+    randomId: () => crypto.randomUUID(),
+  });
   const storage = createSessionStorage(browser.storage.local);
   const client = createSitenoteClient(env.supabaseUrl, env.supabasePublishableKey, {
     auth: {
@@ -287,6 +296,9 @@ export function startBackground(): void {
     recordings,
     replay,
     recordingDrafts,
+    track: (event) => {
+      analytics.track(event);
+    },
     preferences: createResolvedPreference(browser.storage.local),
     selectionPlacement: createSelectionPlacementPreference(browser.storage.local),
     recordingPlacement: createRecordingPreference(browser.storage.local),
@@ -337,12 +349,16 @@ export function startBackground(): void {
     }
   });
   browser.runtime.onStartup.addListener(() => {
+    analytics.track("extension_started");
     ignoreFailure(keepSessionFresh());
     ignoreFailure(enablement.reconcile());
     ignoreFailure(notifications.refresh());
     ignoreFailure(syncContextMenu());
   });
-  browser.runtime.onInstalled.addListener(() => {
+  browser.runtime.onInstalled.addListener((details) => {
+    if (details.reason === "install" || details.reason === "update") {
+      analytics.track(details.reason === "install" ? "extension_installed" : "extension_updated");
+    }
     ignoreFailure(keepSessionFresh());
     ignoreFailure(enablement.reconcile());
     ignoreFailure(notifications.refresh());
