@@ -58,6 +58,8 @@ vi.mock("../env", () => ({
     supabasePublishableKey: "key",
     webUrl: "https://app.test",
     googleAuthEnabled: false,
+    posthogKey: null,
+    posthogHost: "https://eu.i.posthog.com",
   }),
 }));
 vi.mock("../message-router", () => ({ createMessageRouter: vi.fn(() => vi.fn()) }));

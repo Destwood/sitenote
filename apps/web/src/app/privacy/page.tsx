@@ -56,7 +56,10 @@ export default function PrivacyPage() {
         />
         <p>
           We do not sell personal data, we do not use it for advertising and we do not use it to
-          build profiles. The extension and the web app contain no analytics or advertising
+          build profiles. The extension sends anonymous usage events, such as extension installed,
+          thread created or recording started, to PostHog in the EU. Each event is linked only to a
+          random identifier stored in your browser, and never includes page addresses, page content,
+          email addresses or account identifiers. The web app contains no analytics or advertising
           trackers.
         </p>
       </LegalSection>
@@ -66,6 +69,7 @@ export default function PrivacyPage() {
             "Supabase: database, authentication, file storage and server functions.",
             "Vercel: hosting of the web app.",
             "Resend: delivery of notification and sign-in emails.",
+            "PostHog (EU): anonymous extension usage events, described above.",
             "ClickUp and Atlassian (Jira): only if you connect them, and only the data of the task you create or link.",
             "Google: only if you choose to sign in with Google.",
           ]}

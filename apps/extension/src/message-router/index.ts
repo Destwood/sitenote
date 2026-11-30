@@ -38,6 +38,7 @@ export interface MessageRouterDeps {
   getEnabledSite: (origin: string) => Promise<EnabledEntry | null>;
   onWake: () => Promise<void>;
   handleTestMessage?: ((message: unknown) => boolean) | undefined;
+  track?: ((event: string) => void) | undefined;
 }
 
 export type RouterResponse = MessageResult<DataByRequestType[ExtensionRequest["type"]]>;
@@ -45,6 +46,21 @@ export type RouterResponse = MessageResult<DataByRequestType[ExtensionRequest["t
 export type MessageRouter = (message: unknown, sender: RouterSender) => Promise<RouterResponse>;
 
 type SenderKind = "extensionPage" | "contentScript" | "foreign";
+
+const TRACKED_EVENTS: Partial<Record<ExtensionRequest["type"], string>> = {
+  "threads.create": "thread_created",
+  "comments.create": "comment_created",
+  "threads.setStatus": "thread_status_changed",
+  "auth.verifyCode": "signed_in",
+  "auth.signInWithGoogle": "signed_in",
+  "auth.signOut": "signed_out",
+  "sites.enable": "site_enabled",
+  "sites.disable": "site_disabled",
+  "recording.start": "recording_started",
+  "clickup.createTask": "clickup_task_created",
+  "jira.linkIssue": "jira_issue_linked",
+  "threads.setShare": "thread_share_changed",
+};
 
 const PAGE_SCOPED: ReadonlySet<ExtensionRequest["type"]> = new Set([
   "threads.list",
@@ -143,56 +159,11 @@ export function createMessageRouter(deps: MessageRouterDeps): MessageRouter {
     return null;
   }
 
-  return async (message, sender) => {
-    const kind = classify(sender);
-    if (kind === "foreign") {
-      return failure("forbidden_sender");
-    }
-    if (kind === "extensionPage" && deps.handleTestMessage?.(message) === true) {
-      return success(null);
-    }
-    const parsed = requestSchema.safeParse(message);
-    if (!parsed.success) {
-      return failure("invalid_request");
-    }
-    const request = parsed.data;
-    if (
-      request.type === "recording.draft" &&
-      (kind !== "contentScript" || sender.frameId !== 0 || sender.tab?.id === undefined)
-    ) {
-      return failure("forbidden_sender");
-    }
-
-    if (PAGE_SCOPED.has(request.type)) {
-      const denied = await authorizePage(request, sender);
-      if (denied !== null) {
-        return denied;
-      }
-    } else if (request.type === "sites.forOrigin") {
-      if (kind === "contentScript" && request.origin !== senderOriginOf(sender)) {
-        return failure("forbidden");
-      }
-    } else if (
-      kind === "contentScript" &&
-      (request.type === "recording.stop" || request.type === "recording.status")
-    ) {
-      if (
-        request.type === "recording.stop" &&
-        request.tabId !== undefined &&
-        request.tabId !== sender.tab?.id
-      ) {
-        return failure("forbidden");
-      }
-    } else if (
-      request.type !== "preferences.getSelectionPlacement" &&
-      request.type !== "preferences.getRecordingPlacement" &&
-      kind !== "extensionPage"
-    ) {
-      return failure("forbidden_sender");
-    }
-
-    await deps.onWake().catch(() => undefined);
-
+  async function dispatch(
+    request: ExtensionRequest,
+    sender: RouterSender,
+    kind: SenderKind,
+  ): Promise<RouterResponse> {
     switch (request.type) {
       case "auth.getState":
         return service.getState();
@@ -348,5 +319,63 @@ export function createMessageRouter(deps: MessageRouterDeps): MessageRouter {
       case "threads.setShare":
         return data.setShare(request);
     }
+  }
+
+  return async (message, sender) => {
+    const kind = classify(sender);
+    if (kind === "foreign") {
+      return failure("forbidden_sender");
+    }
+    if (kind === "extensionPage" && deps.handleTestMessage?.(message) === true) {
+      return success(null);
+    }
+    const parsed = requestSchema.safeParse(message);
+    if (!parsed.success) {
+      return failure("invalid_request");
+    }
+    const request = parsed.data;
+    if (
+      request.type === "recording.draft" &&
+      (kind !== "contentScript" || sender.frameId !== 0 || sender.tab?.id === undefined)
+    ) {
+      return failure("forbidden_sender");
+    }
+
+    if (PAGE_SCOPED.has(request.type)) {
+      const denied = await authorizePage(request, sender);
+      if (denied !== null) {
+        return denied;
+      }
+    } else if (request.type === "sites.forOrigin") {
+      if (kind === "contentScript" && request.origin !== senderOriginOf(sender)) {
+        return failure("forbidden");
+      }
+    } else if (
+      kind === "contentScript" &&
+      (request.type === "recording.stop" || request.type === "recording.status")
+    ) {
+      if (
+        request.type === "recording.stop" &&
+        request.tabId !== undefined &&
+        request.tabId !== sender.tab?.id
+      ) {
+        return failure("forbidden");
+      }
+    } else if (
+      request.type !== "preferences.getSelectionPlacement" &&
+      request.type !== "preferences.getRecordingPlacement" &&
+      kind !== "extensionPage"
+    ) {
+      return failure("forbidden_sender");
+    }
+
+    await deps.onWake().catch(() => undefined);
+
+    const result = await dispatch(request, sender, kind);
+    const event = TRACKED_EVENTS[request.type];
+    if (event !== undefined && result.ok) {
+      deps.track?.(event);
+    }
+    return result;
   };
 }
