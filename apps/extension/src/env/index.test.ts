@@ -9,13 +9,34 @@ const VALID = {
 };
 
 describe("parseExtensionEnv", () => {
-  it("parses the required variables and defaults Google sign-in to off", () => {
+  it("parses the required variables and defaults Google sign-in and analytics", () => {
     expect(parseExtensionEnv(VALID)).toEqual({
       supabaseUrl: "http://127.0.0.1:54321",
       supabasePublishableKey: "sb_publishable_key",
       webUrl: "http://localhost:3000",
       googleAuthEnabled: false,
+      posthogKey: null,
+      posthogHost: "https://eu.i.posthog.com",
     });
+  });
+
+  it("reads the optional PostHog key and host when provided", () => {
+    const env = parseExtensionEnv({
+      ...VALID,
+      WXT_POSTHOG_KEY: "phc_key",
+      WXT_POSTHOG_HOST: "https://eu.example.test",
+    });
+    expect(env.posthogKey).toBe("phc_key");
+    expect(env.posthogHost).toBe("https://eu.example.test");
+  });
+
+  it("treats empty PostHog values as unset and rejects a malformed host", () => {
+    const env = parseExtensionEnv({ ...VALID, WXT_POSTHOG_KEY: "", WXT_POSTHOG_HOST: "" });
+    expect(env.posthogKey).toBeNull();
+    expect(env.posthogHost).toBe("https://eu.i.posthog.com");
+    expect(() => parseExtensionEnv({ ...VALID, WXT_POSTHOG_HOST: "not a url" })).toThrow(
+      "WXT_POSTHOG_HOST",
+    );
   });
 
   it("enables Google sign-in only for the exact value true", () => {
