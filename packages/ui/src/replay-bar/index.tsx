@@ -117,7 +117,7 @@ export function ReplayBar(props: ReplayBarProps) {
         <>
           <div
             aria-hidden="true"
-            className="pointer-events-auto fixed inset-0 cursor-not-allowed"
+            className={`${status === "input" ? "pointer-events-none" : "pointer-events-auto"} fixed inset-0 cursor-not-allowed`}
             style={{ zIndex: Z_INDEX.replayShield, clipPath: inputOpening(inputRect) }}
           />
           <div
@@ -135,6 +135,9 @@ export function ReplayBar(props: ReplayBarProps) {
         role="region"
         aria-label="Replay controls"
         data-sitenote-replay-controls=""
+        onMouseDown={(event) => {
+          event.preventDefault();
+        }}
         style={{ zIndex: Z_INDEX.replayControls }}
         className={`pointer-events-auto fixed bottom-4 left-1/2 w-[32rem] max-w-[calc(100vw-32px)] -translate-x-1/2 p-3 ${PANEL_SURFACE}`}
       >

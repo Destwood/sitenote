@@ -827,6 +827,16 @@ it.each([
     html: '<div role="button"><div id="target"><a href="/user/recorded">Open</a></div></div>',
     expected: "#target",
   },
+  {
+    name: "focuses the interactive ancestor of a recorded child",
+    html: '<button><span id="target">Open</span></button>',
+    expected: "#target",
+  },
+  {
+    name: "does not focus a disabled target",
+    html: '<button id="target" disabled>Open</button>',
+    expected: "#target",
+  },
 ])("$name", async ({ html, expected }) => {
   document.body.innerHTML = html;
   const target = document.querySelector<HTMLElement>("#target");
@@ -846,9 +856,45 @@ it.each([
     return handler;
   });
   const events: string[] = [];
-  for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) {
-    clickTarget.addEventListener(type, () => {
+  const sequence = [
+    "pointerover",
+    "pointerenter",
+    "mouseover",
+    "mouseenter",
+    "pointermove",
+    "mousemove",
+    "pointerdown",
+    "mousedown",
+    "pointerup",
+    "mouseup",
+    "click",
+  ];
+  vi.spyOn(clickTarget, "getBoundingClientRect").mockReturnValue(new DOMRect(20, 30, 80, 40));
+  const focusable = clickTarget.closest("a[href],button");
+  const focus = focusable instanceof HTMLElement ? vi.spyOn(focusable, "focus") : null;
+  for (const type of sequence) {
+    clickTarget.addEventListener(type, (event) => {
       events.push(type);
+      if (type !== "click") {
+        expect(event).toMatchObject({
+          bubbles: !type.endsWith("enter"),
+          cancelable: true,
+          composed: true,
+          view: window,
+          clientX: 60,
+          clientY: 50,
+          button: 0,
+          buttons: type.endsWith("down") ? 1 : 0,
+        });
+      }
+      if (type.startsWith("pointer") && event instanceof PointerEvent) {
+        expect(event.pointerType).toBe("mouse");
+        expect(event.isPrimary).toBe(true);
+      }
+      if (type === "pointerdown" && focusable !== null && !focusable.matches(":disabled")) {
+        expect(document.activeElement).toBe(focusable);
+        expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+      }
     });
   }
   const onChange = vi.fn<(view: ReplayView | null) => void>();
@@ -879,15 +925,96 @@ it.each([
     for (const [at, element] of elements.entries()) {
       const count = element === clickTarget ? 1 : 0;
       expect(clicks[at]).toHaveBeenCalledTimes(count);
-      expect(handlers[at]).toHaveBeenCalledTimes(count);
+      expect(handlers[at]).toHaveBeenCalledTimes(element.matches(":disabled") ? 0 : count);
     }
-    expect(events).toEqual(["pointerdown", "mousedown", "pointerup", "mouseup", "click"]);
+    expect(events).toEqual(clickTarget.matches(":disabled") ? sequence.slice(0, -1) : sequence);
+    if (focusable?.matches(":disabled")) {
+      expect(focus).not.toHaveBeenCalled();
+    }
   } finally {
     runner.detach();
     vi.restoreAllMocks();
     document.body.innerHTML = "";
   }
 });
+
+it.each(["step", "auto"] as const)(
+  "opens a mouse-only dropdown and clicks its delayed portal option in %s mode",
+  async (mode) => {
+    vi.useFakeTimers();
+    const trigger = document.createElement("button");
+    trigger.id = "filter";
+    const portal = document.createElement("div");
+    const option = document.createElement("button");
+    option.id = "option";
+    option.textContent = "Active";
+    portal.append(option);
+    document.body.append(trigger);
+    for (const element of [trigger, option]) {
+      vi.spyOn(element, "getClientRects").mockReturnValue([
+        new DOMRect(),
+      ] as unknown as DOMRectList);
+    }
+    trigger.addEventListener("pointerdown", (event) => {
+      if (event.pointerType === "mouse" && event.button === 0) {
+        window.setTimeout(() => {
+          document.body.append(portal);
+        }, 50);
+      }
+    });
+    const click = vi.fn();
+    option.addEventListener("click", click);
+    const onChange = vi.fn<(view: ReplayView | null) => void>();
+    const runner = createReplayRunner({
+      doc: document,
+      win: window,
+      store: {
+        load: vi.fn().mockResolvedValue(null),
+        save: vi.fn().mockResolvedValue(undefined),
+        clear: vi.fn().mockResolvedValue(undefined),
+      },
+      now: Date.now,
+      onChange,
+      timing: { settleQuietMs: 0, stableMaxMs: 0, pollMs: 5, minPaceMs: 0, maxPaceMs: 0 },
+    });
+    try {
+      runner.start(
+        "thread",
+        [
+          { t: 0, kind: "click", selector: "#filter", label: "Filter" },
+          { t: 1, kind: "click", selector: "#option", label: "Active" },
+        ],
+        mode,
+      );
+      await vi.advanceTimersByTimeAsync(mode === "step" ? 100 : 10);
+      if (mode === "step") {
+        runner.next();
+      }
+      await vi.advanceTimersByTimeAsync(20);
+      expect(portal.isConnected).toBe(false);
+      expect(onChange).toHaveBeenLastCalledWith(
+        expect.objectContaining({ status: "waiting", index: 1 }),
+      );
+      await vi.advanceTimersByTimeAsync(100);
+      expect(portal.parentElement).toBe(document.body);
+      if (mode === "step") {
+        expect(onChange).toHaveBeenLastCalledWith(
+          expect.objectContaining({ status: "ready", target: option }),
+        );
+        runner.next();
+        await vi.advanceTimersByTimeAsync(100);
+      }
+      expect(click).toHaveBeenCalledOnce();
+      expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ status: "done" }));
+    } finally {
+      runner.detach();
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+      trigger.remove();
+      portal.remove();
+    }
+  },
+);
 
 it.each(["step", "auto"] as const)(
   "reports targets outside the viewport in %s mode",

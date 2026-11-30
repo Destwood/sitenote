@@ -2433,7 +2433,7 @@ describe("sign-in gate of replays", () => {
     expect(siteClick).toHaveBeenCalledTimes(2);
   });
 
-  it("allows only the current page field to receive user clicks during manual input", async () => {
+  it("allows page interactions during manual input and blocks them while ready or running", async () => {
     const { controller: api, state } = await replayHarness([replayThread(false)]);
     const field = document.createElement("input");
     field.name = "password";
@@ -2452,7 +2452,27 @@ describe("sign-in gate of replays", () => {
     );
 
     expect(field.dispatchEvent(userClick())).toBe(true);
-    expect(element("#cta").dispatchEvent(userClick())).toBe(false);
+    const outside = element("#cta");
+    const pagePointer = vi.fn();
+    outside.addEventListener("pointerdown", pagePointer);
+    for (const status of ["input", "ready", "running"] as const) {
+      api.store.setState((current) => ({
+        ...current,
+        replay:
+          current.replay === null
+            ? null
+            : {
+                ...current.replay,
+                view: { ...current.replay.view, status },
+              },
+      }));
+      const event = new PointerEvent("pointerdown", { bubbles: true, cancelable: true });
+      Object.defineProperty(event, "isTrusted", { value: true });
+      pagePointer.mockClear();
+      expect(outside.dispatchEvent(event)).toBe(status === "input");
+      expect(event.defaultPrevented).toBe(status !== "input");
+      expect(pagePointer).toHaveBeenCalledTimes(status === "input" ? 1 : 0);
+    }
   });
 
   it("runs the replay from the gate and clears the gate", async () => {

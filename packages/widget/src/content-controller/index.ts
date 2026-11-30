@@ -1033,14 +1033,10 @@ export function createContentController(deps: ContentControllerDeps): ContentCon
 
   function blockReplayPointer(event: Event): void {
     const status = store.getState().replay?.view.status;
-    if (!event.isTrusted || status === undefined || status === "done") {
+    if (!event.isTrusted || status === undefined || status === "done" || status === "input") {
       return;
     }
     const path = event.composedPath();
-    const target = path[0];
-    if (status === "input" && target instanceof Node && replayTarget?.contains(target) === true) {
-      return;
-    }
     if (
       event.target instanceof Node &&
       deps.isOwn(event.target) &&
